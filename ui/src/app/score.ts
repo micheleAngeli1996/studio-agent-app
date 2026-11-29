@@ -19,12 +19,16 @@ const lsSet = (k: string, v: string) => { try { localStorage.setItem(LS + k, v);
   imports: [FormsModule],
   templateUrl: './score.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(window:resize)': 'onResize()' },
+  host: { '(window:resize)': 'onResize()', '(document:fullscreenchange)': 'onFullscreen()', '(document:keydown.escape)': 'onEscape()' },
 })
 export class ScoreView implements OnDestroy {
   song = input('');
   files = input<SongFile[]>([]);
   sheet = viewChild<ElementRef<HTMLDivElement>>('sheet');
+  box = viewChild<ElementRef<HTMLElement>>('box');
+  /** pannello nella pagina, espansa a tutta la finestra, schermo intero */
+  view = signal<'panel' | 'expanded' | 'full'>('panel');
+  private beforeFull: 'panel' | 'expanded' = 'panel';
 
   readonly clock = clock;
   readonly rates = [0.5, 0.75, 1, 1.25];
@@ -81,7 +85,13 @@ export class ScoreView implements OnDestroy {
   ngOnDestroy() { this.stopLoop(); this.player?.pause(); }
 
   onResize() { this.winH.set(window.innerHeight); }
-  toggle() { this.open.update((v) => !v); lsSet('.open', this.open() ? '1' : '0'); }
+  toggle() {
+    if (this.open() && this.view() !== 'panel') {          // chiudere dalla vista grande: si torna al pannello chiuso
+      if (document.fullscreenElement) void document.exitFullscreen();
+      this.view.set('panel'); this.beforeFull = 'panel';
+    }
+    this.open.update((v) => !v); lsSet('.open', this.open() ? '1' : '0');
+  }
   select(name: string) { this.sel.set(name); lsSet('.sel', name); }
 
   // ---------- caricamento ----------
@@ -399,6 +409,35 @@ export class ScoreView implements OnDestroy {
   resetHeight() { this.height.set(0); lsSet('.height', '0'); }
 
   onKey(e: KeyboardEvent) {
-    if (e.key === ' ' && !(e.target as HTMLElement).closest('select,input,textarea')) { e.preventDefault(); void this.togglePlay(); }
+    if ((e.target as HTMLElement).closest('select,input,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === ' ') { e.preventDefault(); void this.togglePlay(); }
+    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); void this.toggleFull(); }
+    else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); this.toggleExpand(); }
+  }
+
+  // ---------- partitura espansa / a schermo intero ----------
+  toggleExpand() {
+    if (this.view() === 'full') { void document.exitFullscreen(); this.beforeFull = 'panel'; return; }
+    if (!this.open()) this.toggle();
+    this.view.set(this.view() === 'panel' ? 'expanded' : 'panel');
+    this.relayout();
+  }
+  async toggleFull() {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    const el = this.box()?.nativeElement;
+    if (!el) return;
+    if (!this.open()) this.toggle();
+    this.beforeFull = this.view() === 'full' ? 'panel' : this.view() as 'panel' | 'expanded';
+    try { await el.requestFullscreen({ navigationUI: 'hide' }); } catch { this.view.set('expanded'); this.relayout(); }
+  }
+  onFullscreen() {
+    const full = document.fullscreenElement === this.box()?.nativeElement;
+    this.view.set(full ? 'full' : this.view() === 'full' ? this.beforeFull : this.view());
+    this.relayout();
+  }
+  onEscape() { if (this.view() === 'expanded') { this.view.set('panel'); this.relayout(); } }
+  /** Dopo un cambio di dimensioni ridisegna la partitura (l'impaginazione dipende dalla larghezza) e riporta in vista il cursore. */
+  private relayout() {
+    setTimeout(() => { if (this.osmd && this.steps.length) { this.osmd.render(); this.followCursor(true); } this.box()?.nativeElement.focus({ preventScroll: true }); }, 80);
   }
 }

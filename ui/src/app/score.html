@@ -1,4 +1,5 @@
-<section class="score" aria-label="Partitura" [class.open]="open()" [style.height.px]="open() ? effHeight() : null" (keydown)="onKey($event)">
+<section #box tabindex="-1" class="score" aria-label="Partitura" [class.open]="open()" [class.expanded]="view() !== 'panel'" [class.full]="view() === 'full'"
+  [style.height.px]="open() && view() === 'panel' ? effHeight() : null" (keydown)="onKey($event)">
   <div class="sstrip">
     <button class="htoggle" type="button" (click)="toggle()" [attr.aria-expanded]="open()">
       <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path [attr.d]="open() ? 'M3 6l5 5 5-5' : 'M6 3l5 5-5 5'"/></svg>
@@ -29,6 +30,19 @@
         <button class="btn sq" type="button" (click)="setZoom(-0.1)" aria-label="Riduci" title="Riduci">−</button>
         <span class="mono small">{{ (zoom() * 100).toFixed(0) }}%</span>
         <button class="btn sq" type="button" (click)="setZoom(0.1)" aria-label="Ingrandisci" title="Ingrandisci">+</button>
+      </span>
+      <span class="sview">
+        <button class="btn sq" type="button" (click)="toggleExpand()" [attr.aria-pressed]="view() !== 'panel'"
+          [attr.aria-label]="view() === 'panel' ? 'Espandi la partitura' : 'Riduci la partitura'" [title]="view() === 'panel' ? 'Espandi a tutta la finestra (E)' : 'Torna al pannello (Esc)'">
+          @if (view() === 'panel') { <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg> }
+          @else { <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5 14 2M6.5 9.5 2 14"/></svg> }
+        </button>
+        <button class="btn sq" type="button" (click)="toggleFull()" [attr.aria-pressed]="view() === 'full'"
+          [attr.aria-label]="view() === 'full' ? 'Esci dallo schermo intero' : 'Schermo intero'" [title]="view() === 'full' ? 'Esci dallo schermo intero (F o Esc)' : 'Schermo intero (F)'">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            @if (view() === 'full') { <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/> } @else { <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/> }
+          </svg>
+        </button>
       </span>
     } @else {
       <span class="dim small">Nessuna partitura in <span class="mono">score/</span>: chiedi all'agente di scriverne una (la scrive con <span class="mono">tools/score.py</span>, MusicXML + MIDI).</span>
@@ -75,7 +89,7 @@
   @if (open() && (busy() || msg())) { <p class="smsg small" role="status">{{ busy() || msg() }}</p> }
   <div class="sheet" #sheet [hidden]="!open() || !pairs().length || !current()?.xml" (click)="onSheetClick($event)" (scroll)="onSheetScroll()" (wheel)="onSheetWheel()" title="Clic su una battuta per ascoltare da lì"></div>
 </section>
-@if (open()) {
+@if (open() && view() === 'panel') {
   <div class="hsplit" role="separator" aria-orientation="horizontal" aria-label="Ridimensiona la partitura (frecce su e giù)" tabindex="0"
     [attr.aria-valuenow]="effHeight()" (pointerdown)="startResize($event)" (keydown)="resizeKey($event)" (dblclick)="resetHeight()"><span></span></div>
 }

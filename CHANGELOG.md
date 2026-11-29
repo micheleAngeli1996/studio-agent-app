@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2 — 2026-11-29
+
+### Nuovo
+- **Partitura espansa e a schermo intero**: due pulsanti nella barra della partitura. «Espandi» (tasto E) la porta a tutta la finestra dell'app; «Schermo intero» (tasto F) a tutto il monitor. Esc (o di nuovo F/E) torna al pannello. La partitura si reimpagina sulla nuova larghezza e il cursore resta in vista; ascolto, parti, uscita e zoom restano a portata di mano.
+
 ## 0.6.1 — 2026-11-27
 
 ### Nuovo
