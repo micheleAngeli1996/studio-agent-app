@@ -286,3 +286,8 @@ app-score { display: contents; }
 .score.expanded { position: fixed; inset: 0; z-index: 60; height: auto !important; border-radius: 0; border: 0; min-height: 0; }
 .score.full { position: static; width: 100vw; height: 100vh !important; }
 .score.expanded .sheet { border-top: 1px solid var(--line); }
+.score.away { min-height: 0; }
+.score.away .sstrip { min-height: 48px; }
+/* finestra separata: la partitura occupa tutta la finestra */
+.score-window { display: block; height: 100vh; }
+.score.standalone { position: fixed; inset: 0; height: auto !important; border: 0; border-radius: 0; min-height: 0; }

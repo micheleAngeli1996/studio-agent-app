@@ -1,11 +1,17 @@
-<section #box tabindex="-1" class="score" aria-label="Partitura" [class.open]="open()" [class.expanded]="view() !== 'panel'" [class.full]="view() === 'full'"
-  [style.height.px]="open() && view() === 'panel' ? effHeight() : null" (keydown)="onKey($event)">
+<section #box tabindex="-1" class="score" aria-label="Partitura" [class.open]="open()" [class.expanded]="view() !== 'panel'" [class.full]="view() === 'full'" [class.standalone]="detached()"
+  [class.away]="away() && !detached()" [style.height.px]="open() && view() === 'panel' && !detached() && !away() ? effHeight() : null" (keydown)="onKey($event)">
   <div class="sstrip">
-    <button class="htoggle" type="button" (click)="toggle()" [attr.aria-expanded]="open()">
-      <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path [attr.d]="open() ? 'M3 6l5 5 5-5' : 'M6 3l5 5-5 5'"/></svg>
-      <span class="ttl">Partitura</span>
-    </button>
-    @if (pairs().length) {
+    @if (detached()) { <span class="htoggle"><span class="ttl">Partitura</span><span class="small dim">{{ song() }}</span></span> }
+    @else {
+      <button class="htoggle" type="button" (click)="toggle()" [attr.aria-expanded]="open()">
+        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path [attr.d]="open() ? 'M3 6l5 5 5-5' : 'M6 3l5 5-5 5'"/></svg>
+        <span class="ttl">Partitura</span>
+      </button>
+    }
+    @if (away() && !detached()) {
+      <span class="small dim">È aperta in una finestra separata.</span>
+      <button class="btn small" type="button" (click)="dock()">Riporta qui</button>
+    } @else if (pairs().length) {
       @if (pairs().length > 1) {
         <select class="mono" aria-label="Partitura da aprire" [ngModel]="current()?.name" (ngModelChange)="select($event)">
           @for (p of pairs(); track p.name) { <option [value]="p.name">{{ p.name }}</option> }
@@ -32,15 +38,24 @@
         <button class="btn sq" type="button" (click)="setZoom(0.1)" aria-label="Ingrandisci" title="Ingrandisci">+</button>
       </span>
       <span class="sview">
+        @if (!detached()) {
         <button class="btn sq" type="button" (click)="toggleExpand()" [attr.aria-pressed]="view() !== 'panel'"
           [attr.aria-label]="view() === 'panel' ? 'Espandi la partitura' : 'Riduci la partitura'" [title]="view() === 'panel' ? 'Espandi a tutta la finestra (E)' : 'Torna al pannello (Esc)'">
           @if (view() === 'panel') { <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg> }
           @else { <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5 14 2M6.5 9.5 2 14"/></svg> }
         </button>
+        }
         <button class="btn sq" type="button" (click)="toggleFull()" [attr.aria-pressed]="view() === 'full'"
           [attr.aria-label]="view() === 'full' ? 'Esci dallo schermo intero' : 'Schermo intero'" [title]="view() === 'full' ? 'Esci dallo schermo intero (F o Esc)' : 'Schermo intero (F)'">
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             @if (view() === 'full') { <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/> } @else { <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/> }
+          </svg>
+        </button>
+        <button class="btn sq" type="button" (click)="detached() ? dock() : detach()"
+          [attr.aria-label]="detached() ? 'Riporta la partitura nella finestra principale' : 'Apri la partitura in una finestra separata'"
+          [title]="detached() ? 'Riporta nella finestra principale' : 'Disancora: apri in una finestra separata (da spostare sull\'altro monitor)'">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            @if (detached()) { <path d="M6.5 9.5 2.5 13.5M2.5 9.5v4h4M9 3.5h3.5v9h-9V11"/> } @else { <path d="M9.5 6.5l4-4M9.5 2.5h4v4M7 3.5H3.5v9h9V9"/> }
           </svg>
         </button>
       </span>
@@ -48,7 +63,7 @@
       <span class="dim small">Nessuna partitura in <span class="mono">score/</span>: chiedi all'agente di scriverne una (la scrive con <span class="mono">tools/score.py</span>, MusicXML + MIDI).</span>
     }
   </div>
-  @if (open() && pairs().length) {
+  @if (open() && pairs().length && !(away() && !detached())) {
     <div class="sbar">
       @if (parts().length) {
         <div class="parts" role="group" aria-label="Parti: clic per silenziare, Alt+clic o doppio clic per ascoltarla da sola">
@@ -87,9 +102,9 @@
     </div>
   }
   @if (open() && (busy() || msg())) { <p class="smsg small" role="status">{{ busy() || msg() }}</p> }
-  <div class="sheet" #sheet [hidden]="!open() || !pairs().length || !current()?.xml" (click)="onSheetClick($event)" (scroll)="onSheetScroll()" (wheel)="onSheetWheel()" title="Clic su una battuta per ascoltare da lì"></div>
+  <div class="sheet" #sheet [hidden]="!open() || !pairs().length || !current()?.xml || (away() && !detached())" (click)="onSheetClick($event)" (scroll)="onSheetScroll()" (wheel)="onSheetWheel()" title="Clic su una battuta per ascoltare da lì"></div>
 </section>
-@if (open() && view() === 'panel') {
+@if (open() && view() === 'panel' && !detached() && !away()) {
   <div class="hsplit" role="separator" aria-orientation="horizontal" aria-label="Ridimensiona la partitura (frecce su e giù)" tabindex="0"
     [attr.aria-valuenow]="effHeight()" (pointerdown)="startResize($event)" (keydown)="resizeKey($event)" (dblclick)="resetHeight()"><span></span></div>
 }

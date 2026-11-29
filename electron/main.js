@@ -122,6 +122,31 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
 }
 
+// ---------- partitura in una finestra separata ----------
+let scoreWin = null;
+ipcMain.handle('score:detach', (_e, song) => {
+  if (scoreWin && !scoreWin.isDestroyed()) { scoreWin.webContents.send('score:song', song); scoreWin.show(); scoreWin.focus(); return true; }
+  scoreWin = new BrowserWindow({
+    width: 1280, height: 900, minWidth: 640, minHeight: 420, backgroundColor: '#121315', title: 'Partitura · ' + song,
+    autoHideMenuBar: true, fullscreenable: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  scoreWin.loadFile(path.join(APP_DIR, 'ui-dist', 'browser', 'index.html'), { hash: 'score?song=' + encodeURIComponent(song) });
+  scoreWin.setMenuBarVisibility(false);
+  scoreWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  scoreWin.on('closed', () => { scoreWin = null; if (win && !win.isDestroyed()) win.webContents.send('score:docked'); });
+  return true;
+});
+ipcMain.handle('score:dock', () => { if (scoreWin && !scoreWin.isDestroyed()) scoreWin.close(); return true; });
+ipcMain.handle('score:detached', () => !!(scoreWin && !scoreWin.isDestroyed()));
+// schermo intero della finestra che lo chiede (riserva se l'elemento HTML non può andare a schermo intero)
+ipcMain.handle('window:fullscreen', (e, on) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (!w) return false;
+  w.setFullScreen(on === undefined ? !w.isFullScreen() : !!on);
+  return w.isFullScreen();
+});
+
 function inside(p) { const r = path.resolve(p); return r === ROOT || r.startsWith(ROOT + path.sep); }
 
 ipcMain.handle('info', () => ({ root: ROOT, hasAgents: isProject(ROOT), version: app.getVersion() }));
@@ -420,7 +445,8 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     // Web MIDI per suonare la progressione con Komplete Kontrol o altri strumenti.
     // Chromium chiede il permesso come «midiSysex» anche con { sysex: false }; l'app manda solo note.
-    const midiPerm = (perm) => perm === 'midi' || perm === 'midiSysex';
+    // MIDI per l'ascolto; fullscreen per la partitura a schermo intero (senza, Electron rifiuta requestFullscreen)
+    const midiPerm = (perm) => perm === 'midi' || perm === 'midiSysex' || perm === 'fullscreen';
     session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(midiPerm(perm)));
     session.defaultSession.setPermissionCheckHandler((_wc, perm) => midiPerm(perm));
     ensurePython();                                   // cerca subito il Python con le librerie

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.3 — 2026-11-29
+
+### Nuovo
+- **Partitura disancorata**: il pulsante con la freccia apre la partitura in una finestra separata, da spostare sull'altro monitor o mettere a schermo intero (F). Nella finestra principale resta una riga «È aperta in una finestra separata · Riporta qui»; chiudendo la finestra (o con il pulsante «Riporta») torna al suo posto. La finestra rilegge i file da sola, così le partiture rigenerate dall'agente compaiono senza fare nulla.
+
+### Corretto
+- **Schermo intero**: non partiva perché l'app concedeva alle pagine solo il permesso MIDI; ora concede anche lo schermo intero. Esc esce sempre, e se il sistema rifiuta lo schermo intero della partitura va a schermo intero la finestra.
+
 ## 0.6.2 — 2026-11-29
 
 ### Nuovo

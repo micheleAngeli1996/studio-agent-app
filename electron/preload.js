@@ -34,6 +34,15 @@ contextBridge.exposeInMainWorld('studio', {
   openPath: (p) => ipcRenderer.invoke('open:path', p),
   ask: (req) => ipcRenderer.invoke('agent:ask', req),
   cancel: (id) => ipcRenderer.invoke('agent:cancel', id),
+  detachScore: (song) => ipcRenderer.invoke('score:detach', song),
+  dockScore: () => ipcRenderer.invoke('score:dock'),
+  isScoreDetached: () => ipcRenderer.invoke('score:detached'),
+  setFullScreen: (on) => ipcRenderer.invoke('window:fullscreen', on),
+  onScoreEvent: (cb) => {
+    const docked = () => cb('docked'), song = (_e, name) => cb('song', name);
+    ipcRenderer.on('score:docked', docked); ipcRenderer.on('score:song', song);
+    return () => { ipcRenderer.removeListener('score:docked', docked); ipcRenderer.removeListener('score:song', song); };
+  },
   onAgentEvent: (cb) => {
     const h = (_e, id, ev) => cb(id, ev);
     ipcRenderer.on('agent:event', h);
