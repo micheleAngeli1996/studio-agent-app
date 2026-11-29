@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.5 — 2026-11-29
+
+### Corretto
+- **Gli agenti non riuscivano a lanciare gli strumenti** (`score.py`, `arrange.py`…) quando il comando aveva una forma diversa da `python tools/x.py` (barre di Windows, `cd` davanti, output filtrato con `tail`): Claude Code chiedeva un permesso che nell'app non si può dare, e i file non venivano aggiornati. Ora quelle forme sono autorizzate; se un comando viene comunque rifiutato, sotto la risposta compare «Comandi che l'agente non ha potuto eseguire» con **Esegui ora**: l'app lo esegue lei (solo strumenti `tools/*.py` del progetto), mostra l'esito e aggiorna progressione, forma e file del brano.
+
 ## 0.6.4 — 2026-11-29
 
 ### Nuovo

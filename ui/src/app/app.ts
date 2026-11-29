@@ -23,7 +23,9 @@ export function noteMidi(tok: string): number | null {
 const render = (text: string) => linkChordLines(linkCitations(mdToHtml(text)), isChordLine);
 
 interface Phase { id: string; label: string; agent: string; hint: string; }
-interface Msg { role: 'user' | 'agent'; agent: string; text: string; html: string; tools: string[]; status: 'running' | 'done' | 'error'; usage?: { input: number; output: number }; durationMs?: number; saved?: boolean; }
+interface Msg { role: 'user' | 'agent'; agent: string; text: string; html: string; tools: string[]; status: 'running' | 'done' | 'error'; usage?: { input: number; output: number }; durationMs?: number; saved?: boolean;
+  /** comandi che l'agente non ha potuto eseguire (permessi) ed esito quando li esegue l'app */
+  denied?: { command: string; state: 'todo' | 'running' | 'ok' | 'error'; out?: string }[]; }
 interface Conv { sessionId?: string; msgs: Msg[]; }
 
 const PHASES: Phase[] = [
@@ -149,6 +151,27 @@ export class App {
     const pkg: Record<string, string> = { fitz: 'pymupdf' };
     return `"${p.path || 'python'}" -m pip install ${p.missing.map((m) => pkg[m] || m).join(' ')}`;
   });
+  isTodo = (d: { state: string }) => d.state === 'todo' || d.state === 'error';
+  isRunning = (d: { state: string }) => d.state === 'running';
+
+  /** Esegue nell'app i comandi degli strumenti che l'agente non ha potuto eseguire, poi rilegge il brano. */
+  async runDenied(msg: Msg) {
+    const key = this.convKey();
+    const set = (fn: (d: NonNullable<Msg['denied']>) => NonNullable<Msg['denied']>) => {
+      const c = this.convs()[key];
+      if (!c) return;
+      this.setConv(key, { ...c, msgs: c.msgs.map((m) => (m === msg || (m.text === msg.text && m.denied) ? (msg = { ...m, denied: fn(m.denied ?? []) }) : m)) });
+    };
+    for (let i = 0; i < (msg.denied ?? []).length; i++) {
+      if (msg.denied![i].state === 'ok') continue;
+      set((d) => d.map((x, j) => (j === i ? { ...x, state: 'running' } : x)));
+      const r = await api.runTool(msg.denied![i].command);
+      set((d) => d.map((x, j) => (j === i ? { ...x, state: r.ok ? 'ok' : 'error', out: r.out } : x)));
+      if (!r.ok) break;
+    }
+    await this.reloadSongs();                 // progressione, forma e file prodotti si aggiornano da soli
+  }
+
   /** Rilegge i brani (es. dopo l'importazione di una partitura). */
   async reloadSongs() { this.songs.set(await api.listSongs()); }
 
@@ -243,7 +266,8 @@ export class App {
         }
         this.updateLast((m) => {
           const text = m.text || ev.result || ev.message || '(nessuna risposta)';
-          return { ...m, text, html: render(text), status: ev.ok ? 'done' : 'error', usage: { input: ev.usage.input, output: ev.usage.output }, durationMs: ev.durationMs };
+          const denied = (ev.denied ?? []).map((command: string) => ({ command, state: 'todo' as const }));
+          return { ...m, text, html: render(text), status: ev.ok ? 'done' : 'error', usage: { input: ev.usage.input, output: ev.usage.output }, durationMs: ev.durationMs, ...(denied.length ? { denied } : {}) };
         }, ev.sessionId);
         this.finish(true);
         break;

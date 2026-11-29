@@ -2,8 +2,12 @@
 const { spawn } = require('child_process');
 const readline = require('readline');
 
+// Gli strumenti del progetto (tools/*.py) si eseguono senza chiedere: anche con le barre di Windows, con «-X utf8»,
+// dopo un «cd» nella cartella o con l'output filtrato da head/tail (forme che gli agenti usano spesso).
 const ALLOWED = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'WebFetch', 'WebSearch', 'Agent', 'Task',
-  'Bash(python tools/*)', 'Bash(python3 tools/*)', 'Bash(py tools/*)'];
+  'Bash(python tools*)', 'Bash(python3 tools*)', 'Bash(py tools*)', 'Bash(py -3 tools*)',
+  'Bash(python -X utf8 tools*)', 'Bash(python3 -X utf8 tools*)', 'Bash(py -X utf8 tools*)',
+  'Bash(cd *)', 'Bash(head *)', 'Bash(tail *)', 'Bash(ls *)'];
 
 function quote(a) { return /[\s()*"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a; }
 
@@ -75,6 +79,9 @@ function ask({ agent, prompt, resume }, { cwd, command = 'claude', env }, onEven
           output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0,
         },
         message: m.is_error ? (m.result || m.subtype || 'Errore') : '',
+        // comandi che Claude Code non ha eseguito perché servivano permessi: l'app può eseguirli lei (tools/*.py)
+        denied: (m.permission_denials || []).filter((d) => d.tool_name === 'Bash' && d.tool_input && d.tool_input.command)
+          .map((d) => String(d.tool_input.command)),
       });
     }
   });

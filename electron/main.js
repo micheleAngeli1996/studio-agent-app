@@ -290,6 +290,42 @@ async function runPy(args) {
 }
 function lastLine(t) { return String(t).trim().split(/\r?\n/).filter(Boolean).pop() || ''; }
 
+// Comandi degli strumenti che l'agente non ha potuto eseguire: li esegue l'app, ma solo se sono «python tools/<x>.py …»
+function toolCommands(cmd) {
+  const parts = String(cmd).split(/\s*(?:&&|;)\s*/).map((c) => c.split(/\s*\|\s*/)[0].trim()).filter(Boolean);
+  const out = [];
+  for (const c of parts) {
+    if (/^cd\s/.test(c)) continue;                                   // la cartella è già quella del progetto
+    const toks = c.match(/"[^"]*"|'[^']*'|\S+/g) || [];
+    const argv = [];
+    for (let k = 0; k < toks.length; k++) {                          // niente redirezioni: 2>&1, >file, > file
+      if (/^\d?>>?$/.test(toks[k])) { k++; continue; }
+      if (/^\d?>>?/.test(toks[k])) continue;
+      argv.push(toks[k].replace(/^(["'])(.*)\1$/, '$2'));
+    }
+    let i = 0;
+    if (!/^(python3?|py)(\.exe)?$/i.test(argv[i] || '')) return null;
+    i++;
+    while (argv[i] && /^-(3|X|u)$/.test(argv[i])) { i += argv[i] === '-X' ? 2 : 1; }
+    const script = (argv[i] || '').replace(/\\/g, '/');
+    const m = script.match(/(?:^|\/)tools\/([\w.-]+\.py)$/);
+    if (!m || !fs.existsSync(path.join(ROOT, 'tools', m[1]))) return null;
+    out.push([path.join(ROOT, 'tools', m[1]), ...argv.slice(i + 1)]);
+  }
+  return out.length ? out : null;
+}
+ipcMain.handle('tools:run', async (_e, cmd) => {
+  const list = toolCommands(cmd);
+  if (!list) return { ok: false, out: 'Eseguo solo gli strumenti del progetto (python tools/<nome>.py …): questo comando va lanciato a mano.' };
+  let out = '', ok = true;
+  for (const args of list) {
+    const r = await runPy(args);
+    out += [r.out, r.err].filter((x) => x && x.trim()).join('\n').trim() + '\n';
+    if (r.code !== 0) { ok = false; break; }
+  }
+  return { ok, out: out.trim().split(/\r?\n/).slice(-40).join('\n') };
+});
+
 ipcMain.handle('songs:progression', (_e, song, prog, sec) => songs.setProgression(ROOT, song, prog, sec));
 ipcMain.handle('songs:type', (_e, song, type) => songs.setBriefField(ROOT, song, 'Tipo di composizione', type));
 ipcMain.handle('songs:form', (_e, song, form) => songs.setBriefField(ROOT, song, 'Forma', form, 'Struttura e armonia'));

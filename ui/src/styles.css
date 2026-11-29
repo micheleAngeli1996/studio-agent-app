@@ -291,3 +291,10 @@ app-score { display: contents; }
 /* finestra separata: la partitura occupa tutta la finestra */
 .score-window { display: block; height: 100vh; }
 .score.standalone { position: fixed; inset: 0; height: auto !important; border: 0; border-radius: 0; min-height: 0; }
+/* comandi non eseguiti dall'agente per mancanza di permessi */
+.denied { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--accent-bg); }
+.denied ul { margin: 6px 0 10px; padding-left: 18px; }
+.denied code { font-size: 12px; word-break: break-all; }
+.denied pre { max-height: 180px; overflow: auto; margin: 6px 0 0; padding: 8px; background: var(--bg); border-radius: 6px; white-space: pre-wrap; }
+.denied .ok { color: var(--ok, #7bc47f); margin-left: 6px; }
+.denied .warn { margin-left: 6px; }

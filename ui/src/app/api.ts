@@ -18,7 +18,7 @@ export type AgentEvent =
   | { type: 'limits'; fiveHour: LimitWindow | null; sevenDay: LimitWindow | null }
   | { type: 'tool'; name: string; summary: string }
   | { type: 'done'; ok: boolean; result: string; sessionId: string; durationMs: number; turns: number; costUsd: number | null;
-      usage: { input: number; output: number; cacheRead: number }; message: string }
+      usage: { input: number; output: number; cacheRead: number }; message: string; denied?: string[] }
   | { type: 'error'; message: string };
 export interface LimitWindow { utilization: number; resetsAt: number; status: string; }
 export interface Limits { fiveHour: LimitWindow | null; sevenDay: LimitWindow | null; at?: string; }
@@ -46,6 +46,7 @@ export interface StudioApi {
   setFullScreen(on?: boolean): Promise<boolean>;
   onScoreEvent(cb: (type: 'docked' | 'song', song?: string) => void): () => void;
   readFile(path: string): Promise<Uint8Array | null>;
+  runTool(command: string): Promise<{ ok: boolean; out: string }>;
   importScore(song: string): Promise<{ ok: boolean; canceled?: boolean; message?: string; name?: string; json?: string; parts?: string[];
     bars?: number; warnings?: string[]; report?: string[] }>;
   scoreBbcso(jsonPath: string, edition?: string): Promise<{ ok: boolean; message?: string; file?: string; edition?: string; ports?: string[];
@@ -108,6 +109,7 @@ function demoApi(): StudioApi {
     isScoreDetached: async () => false,
     setFullScreen: async () => false,
     onScoreEvent: () => () => {},
+    runTool: async () => ({ ok: false, out: 'Solo nell\'app.' }),
     importScore: async () => ({ ok: false, message: 'L\'importazione funziona solo nell\'app (serve Python).' }),
     scoreBbcso: async () => ({ ok: false, message: 'BBCSO funziona solo nell\'app (serve Python e tools/bbcso.py).' }),
     pythonInfo: async () => ({ path: 'python', version: '3.13.5', missing: [] }),

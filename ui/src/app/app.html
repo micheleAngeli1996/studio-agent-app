@@ -346,6 +346,27 @@
                 @if (msg.tools.length && msg.status !== 'running') {
                   <details class="steps"><summary>{{ msg.tools.length }} passaggi</summary><ul>@for (t of msg.tools; track $index) { <li>{{ t }}</li> }</ul></details>
                 }
+                @if (msg.denied?.length) {
+                  <div class="denied">
+                    <p class="small"><strong>Comandi che l'agente non ha potuto eseguire</strong> (Claude Code chiedeva un permesso). Se sono strumenti del progetto li esegue l'app:</p>
+                    <ul>
+                      @for (d of msg.denied; track $index) {
+                        <li>
+                          <code>{{ d.command }}</code>
+                          @switch (d.state) {
+                            @case ('running') { <span class="dim small">in corso…</span> }
+                            @case ('ok') { <span class="ok small">fatto</span> }
+                            @case ('error') { <span class="warn small">non riuscito</span> }
+                          }
+                          @if (d.out) { <pre class="small">{{ d.out }}</pre> }
+                        </li>
+                      }
+                    </ul>
+                    @if (msg.denied!.some(isTodo)) {
+                      <button class="btn primary" type="button" (click)="runDenied(msg)" [disabled]="msg.denied!.some(isRunning)">Esegui ora</button>
+                    }
+                  </div>
+                }
                 @if (msg.status === 'done' && song()) {
                   <div class="acts">
                     <button class="btn" (click)="saveDecision(msg)" [disabled]="msg.saved">{{ msg.saved ? 'Salvata nelle decisioni' : 'Salva nelle decisioni' }}</button>

@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('studio', {
   analyzeMidi: (song) => ipcRenderer.invoke('harmony:analyzeMidi', song),
   compareAudio: (req) => ipcRenderer.invoke('audio:compare', req),
   readFile: (p) => ipcRenderer.invoke('file:read', p),
+  runTool: (cmd) => ipcRenderer.invoke('tools:run', cmd),
   importScore: (song) => ipcRenderer.invoke('score:import', song),
   scoreBbcso: (jsonPath, edition) => ipcRenderer.invoke('score:bbcso', jsonPath, edition),
   soundfont: () => ipcRenderer.invoke('soundfont:get'),
