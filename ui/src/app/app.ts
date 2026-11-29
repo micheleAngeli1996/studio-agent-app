@@ -149,6 +149,9 @@ export class App {
     const pkg: Record<string, string> = { fitz: 'pymupdf' };
     return `"${p.path || 'python'}" -m pip install ${p.missing.map((m) => pkg[m] || m).join(' ')}`;
   });
+  /** Rilegge i brani (es. dopo l'importazione di una partitura). */
+  async reloadSongs() { this.songs.set(await api.listSongs()); }
+
   async checkPython(again = false) {
     try { this.python.set(await api.pythonInfo(again)); } catch { /* anteprima */ }
   }

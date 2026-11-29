@@ -46,6 +46,8 @@ export interface StudioApi {
   setFullScreen(on?: boolean): Promise<boolean>;
   onScoreEvent(cb: (type: 'docked' | 'song', song?: string) => void): () => void;
   readFile(path: string): Promise<Uint8Array | null>;
+  importScore(song: string): Promise<{ ok: boolean; canceled?: boolean; message?: string; name?: string; json?: string; parts?: string[];
+    bars?: number; warnings?: string[]; report?: string[] }>;
   scoreBbcso(jsonPath: string, edition?: string): Promise<{ ok: boolean; message?: string; file?: string; edition?: string; ports?: string[];
     parts?: { part: string; port: string; preset: string | null; articulations: Record<string, number>; missing: string[] }[] }>;
   soundfont(): Promise<{ name: string; custom: boolean; data: Uint8Array } | null>;
@@ -106,6 +108,7 @@ function demoApi(): StudioApi {
     isScoreDetached: async () => false,
     setFullScreen: async () => false,
     onScoreEvent: () => () => {},
+    importScore: async () => ({ ok: false, message: 'L\'importazione funziona solo nell\'app (serve Python).' }),
     scoreBbcso: async () => ({ ok: false, message: 'BBCSO funziona solo nell\'app (serve Python e tools/bbcso.py).' }),
     pythonInfo: async () => ({ path: 'python', version: '3.13.5', missing: [] }),
     chooseRoot: async () => ({ ok: false, root: '(anteprima)', message: 'Disponibile solo nell\'app.' }),

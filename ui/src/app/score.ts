@@ -1,6 +1,6 @@
 // Partitura integrata della fase Orchestrazione: legge score/*.musicxml con il MIDI gemello,
 // la mostra (OpenSheetMusicDisplay) e la fa ascoltare con un soundfont GM o su una porta MIDI; il cursore segue l'ascolto.
-import { Component, ChangeDetectionStrategy, ElementRef, OnDestroy, OnInit, computed, effect, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, ChangeDetectionStrategy, ElementRef, OnDestroy, OnInit, computed, effect, input, output, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { api, isDemo, SongFile } from './api';
@@ -11,6 +11,12 @@ import { Player, PortPlayer } from './score-ports';
 export interface BbcsoPart { part: string; port: string; preset: string | null; articulations: Record<string, number>; missing: string[]; }
 
 const LS = 'studio-agent.ui.score';
+
+function binaryString(b: Uint8Array) {
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return s;
+}
 
 /** La partitura è aperta in una finestra separata (vale per tutta la finestra principale, anche cambiando fase). */
 export const scoreAway = signal(false);
@@ -31,6 +37,8 @@ const lsSet = (k: string, v: string) => { try { localStorage.setItem(LS + k, v);
 export class ScoreView implements OnDestroy, OnInit {
   song = input('');
   files = input<SongFile[]>([]);
+  /** I file del brano sono cambiati (es. partitura importata): la pagina rilegge l'elenco dei brani. */
+  changed = output<void>();
   /** true nella finestra separata della partitura */
   detached = input(false);
   readonly away = scoreAway;
@@ -55,6 +63,8 @@ export class ScoreView implements OnDestroy, OnInit {
   effHeight = computed(() => { const max = Math.max(240, this.winH() - 420); return Math.max(240, Math.min(this.height() || max, max)); });
 
   msg = signal('');
+  /** esito dell'importazione: resta visibile anche dopo il caricamento della partitura importata */
+  notice = signal('');
   busy = signal('');
   playing = signal(false);
   pos = signal(0);
@@ -98,6 +108,22 @@ export class ScoreView implements OnDestroy, OnInit {
   ngOnDestroy() { this.stopLoop(); this.player?.pause(); }
 
   onResize() { this.winH.set(window.innerHeight); }
+  /** Importa un MusicXML (es. da Dorico): diventa score/<nome>.json + MusicXML e MIDI riscritti da score.py. */
+  async importScore() {
+    this.halt();
+    this.busy.set('Importo la partitura…');
+    const r = await api.importScore(this.song());
+    this.busy.set('');
+    if (r.canceled) return;
+    if (!r.ok) { this.msg.set(r.message ?? 'Importazione non riuscita.'); return; }
+    if (r.name) this.select(r.name);
+    if (!this.open()) this.toggle();
+    const w = r.warnings ?? [];
+    this.notice.set(`Importata «${r.name}»: ${r.parts?.length ?? 0} parti, ${r.bars ?? 0} battute. L'originale è in score/originali; l'agente orchestrazione può svilupparla da score/${r.name}.json.`
+      + (w.length ? ' Attenzione: ' + w.join('; ') + '.' : ''));
+    this.changed.emit();
+  }
+
   /** Sposta la partitura in una finestra sua (da mettere sull'altro monitor o a schermo intero). */
   async detach() {
     this.halt();
@@ -145,7 +171,9 @@ export class ScoreView implements OnDestroy, OnInit {
       if (!bytes) throw new Error('file non leggibile');
       const osmd = await this.ensureOsmd();
       if (my !== this.token) return;
-      await osmd.load(new TextDecoder().decode(bytes));
+      // .mxl (MusicXML compresso, zip): OSMD lo apre se riceve i byte come stringa binaria
+      const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+      await osmd.load(zip ? binaryString(bytes) : new TextDecoder().decode(bytes));
       if (my !== this.token) return;
       osmd.zoom = this.zoom();
       osmd.render();
@@ -324,6 +352,7 @@ export class ScoreView implements OnDestroy, OnInit {
   private mutedNames() { return this.parts().filter((x) => this.muted().includes(x.channel)).map((x) => x.name); }
 
   async togglePlay() {
+    this.notice.set('');
     if (this.playing()) { this.halt(); return; }
     const e = await this.engine();
     if (!e) return;

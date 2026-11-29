@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.4 — 2026-11-29
+
+### Nuovo
+- **Importa da Dorico**: nella partitura (fase Orchestrazione) il pulsante «Importa da Dorico…» apre un MusicXML esportato da Dorico (`.xml`, `.musicxml` o `.mxl`). Lo strumento `tools/xml2score.py` della cartella studio-agent lo trasforma nel formato di `score.py`: l'originale resta in `score/originali/`, la musica diventa `score/<nome>.json` (che l'agente orchestrazione può sviluppare) con MusicXML e MIDI riscritti, e quindi anche l'ascolto con BBCSO. Gli avvisi dicono cosa non è passato (levare, cambi di tempo o metro, gruppi irregolari, abbellimenti). Per tornare in Dorico: File > Importa > MusicXML come nuovo flusso del progetto originale.
+- La partitura apre anche i MusicXML compressi (`.mxl`).
+
 ## 0.6.3 — 2026-11-29
 
 ### Nuovo

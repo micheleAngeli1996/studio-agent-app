@@ -82,7 +82,7 @@ export function pairScores(files: SongFile[]): ScorePair[] {
   const map = new Map<string, ScorePair>();
   for (const f of files) {
     if (f.kind !== 'score') continue;
-    const m = f.name.match(/^(.*?)(\.bbcso)?\.(musicxml|xml|mid|midi|json)$/i);
+    const m = f.name.match(/^(.*?)(\.bbcso)?\.(musicxml|xml|mxl|mid|midi|json)$/i);
     if (!m) continue;
     const p = map.get(m[1]) ?? { name: m[1] };
     const ext = m[3].toLowerCase();

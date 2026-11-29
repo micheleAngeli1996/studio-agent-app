@@ -8,7 +8,7 @@ import { ScoreView } from './score';
   selector: 'app-root',
   imports: [ScoreView],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `@if (song(); as s) { <app-score [song]="s.name" [files]="s.files" [detached]="true" /> }
+  template: `@if (song(); as s) { <app-score [song]="s.name" [files]="s.files" [detached]="true" (changed)="refresh()" /> }
     @else { <p class="dim" style="padding: 24px">{{ msg() }}</p> }`,
   host: { class: 'score-window', '(window:focus)': 'refresh()' },
 })

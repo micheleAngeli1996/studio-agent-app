@@ -60,7 +60,8 @@
         </button>
       </span>
     } @else {
-      <span class="dim small">Nessuna partitura in <span class="mono">score/</span>: chiedi all'agente di scriverne una (la scrive con <span class="mono">tools/score.py</span>, MusicXML + MIDI).</span>
+      <span class="dim small">Nessuna partitura in <span class="mono">score/</span>: chiedine una all'agente oppure importane una esportata da Dorico.</span>
+      <button class="btn small" type="button" (click)="importScore()" [disabled]="!!busy()">Importa da Dorico…</button>
     }
   </div>
   @if (open() && pairs().length && !(away() && !detached())) {
@@ -97,11 +98,12 @@
           </table>
         </details>
       }
+      <button class="btn ghost2 small" type="button" (click)="importScore()" [disabled]="!!busy()" title="Importa un MusicXML (.xml, .musicxml, .mxl), ad esempio esportato da Dorico con File → Esporta → MusicXML">Importa da Dorico…</button>
       @if (output() === 'sf') { <button class="btn ghost2 small" type="button" (click)="chooseSoundfont()" title="Usa un tuo soundfont .sf2/.sf3 al posto di quello incluso">Soundfont…</button> }
       @if (bank() && output() === 'sf') { <button class="link small" type="button" (click)="chooseSoundfont(true)">incluso</button> }
     </div>
   }
-  @if (open() && (busy() || msg())) { <p class="smsg small" role="status">{{ busy() || msg() }}</p> }
+  @if (open() && (busy() || msg() || notice())) { <p class="smsg small" role="status">{{ busy() || msg() || notice() }}</p> }
   <div class="sheet" #sheet [hidden]="!open() || !pairs().length || !current()?.xml || (away() && !detached())" (click)="onSheetClick($event)" (scroll)="onSheetScroll()" (wheel)="onSheetWheel()" title="Clic su una battuta per ascoltare da lì"></div>
 </section>
 @if (open() && view() === 'panel' && !detached() && !away()) {

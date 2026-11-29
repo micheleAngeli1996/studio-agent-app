@@ -210,10 +210,28 @@ const SF_BUNDLED = app.isPackaged
   ? path.join(process.resourcesPath, 'soundfonts', 'MuseScore_General_Lite.sf3')
   : path.join(APP_DIR, 'node_modules', '@librescore', 'sf3', 'MuseScore_General_Lite.sf3.wasm');
 ipcMain.handle('file:read', (_e, p) => {
-  if (!inside(p) || !/\.(musicxml|xml|mid|midi)$/i.test(p)) return null;
+  if (!inside(p) || !/\.(musicxml|xml|mxl|mid|midi)$/i.test(p)) return null;
   try { return new Uint8Array(fs.readFileSync(p)); } catch { return null; }
 });
 // MIDI per BBCSO con i key switch delle expression map (tools/bbcso.py, accanto al .json di score.py)
+// Partitura esistente (es. esportata da Dorico come MusicXML) → score/<nome>.json + MusicXML e MIDI di score.py
+ipcMain.handle('score:import', async (_e, song) => {
+  const dir = path.join(ROOT, 'songs', song);
+  if (!song || !inside(dir) || !fs.existsSync(dir)) return { ok: false, message: 'Brano non trovato' };
+  if (!fs.existsSync(path.join(ROOT, 'tools', 'xml2score.py'))) return { ok: false, message: 'Manca tools/xml2score.py nella cartella studio-agent' };
+  // cartella dei progetti di Dorico (nome localizzato: «Progetti di Dorico» in italiano)
+  const docs = app.getPath('documents');
+  const dorico = ['Progetti di Dorico', 'Dorico Projects'].map((d) => path.join(docs, d)).find((d) => fs.existsSync(d)) || docs;
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Importa una partitura (MusicXML esportato da Dorico)', defaultPath: dorico,
+    properties: ['openFile'], filters: [{ name: 'MusicXML', extensions: ['xml', 'musicxml', 'mxl'] }],
+  });
+  if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+  const out = await runPy([path.join(ROOT, 'tools', 'xml2score.py'), r.filePaths[0], '--song', dir, '--json']);
+  const line = out.out.trim().split(/\r?\n/).reverse().find((l) => l.startsWith('{'));
+  if (!line) return { ok: false, message: lastLine(out.err) || 'tools/xml2score.py non ha risposto' };
+  return JSON.parse(line);
+});
 ipcMain.handle('score:bbcso', async (_e, jsonPath, edition) => {
   if (!inside(jsonPath) || !/\.json$/i.test(jsonPath)) return { ok: false, message: 'Partitura fuori dalla cartella del progetto' };
   if (!fs.existsSync(path.join(ROOT, 'tools', 'bbcso.py'))) return { ok: false, message: 'Manca tools/bbcso.py nella cartella studio-agent' };
