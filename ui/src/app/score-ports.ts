@@ -12,6 +12,10 @@ export interface Player {
   readonly duration: number;
   setRate(r: number): void;
   setMuted(channels: number[], names: string[]): void;
+  /** Fine del tratto da ripetere (secondi): oltre non si mandano note, così il salto all'inizio è pulito. */
+  setLoopEnd?(sec: number | null): void;
+  /** Ritardo tra ciò che il lettore suona e ciò che si sente (secondi): il cursore lo compensa. */
+  readonly latency?: number;
 }
 
 export interface PortTrack { name: string; port: string; keyswitches: number[]; events: { t: number; data: number[] }[]; }
@@ -79,6 +83,10 @@ export class PortPlayer implements Player {
   private timer = 0;
   private muted = new Set<string>();
   private sounding = new Map<string, Set<string>>();   // porta → "canale:nota" che suonano
+  private limit = Infinity;
+  /** Anticipo d'invio (ms): compensa il ritardo di Cubase e del plugin, così suono e cursore coincidono. */
+  lead = 0;
+  readonly latency = 0;
   paused = true;
 
   constructor(buf: Uint8Array, private access: MIDIAccess) {
@@ -107,10 +115,13 @@ export class PortPlayer implements Player {
     this.from = Math.max(0, Math.min(t, this.duration));
     if (was) void this.play();
   }
+  /** Una traccia è muta se lo è la sua parte (le percussioni si dividono in «Percussion · Snare Drum», …). */
+  private isMuted(tr: PortTrack) { return this.muted.has(tr.name) || this.muted.has(tr.name.split(' · ')[0]); }
+  setLoopEnd(sec: number | null) { this.limit = sec ?? Infinity; }
   setRate(r: number) { const t = this.time; this.rate = r; if (!this.paused) { this.from = t; this.t0 = performance.now(); } }
   setMuted(_ch: number[], names: string[]) {
     this.muted = new Set(names);
-    if (!this.paused) for (const tr of this.tracks) if (this.muted.has(tr.name)) this.silence(tr.port);
+    if (!this.paused) for (const tr of this.tracks) if (this.isMuted(tr)) this.silence(tr.port);
   }
 
   async play() {
@@ -119,7 +130,7 @@ export class PortPlayer implements Player {
     this.idx = this.tracks.map((tr) => { const i = tr.events.findIndex((e) => e.t >= this.from); return i < 0 ? tr.events.length : i; });
     for (const tr of this.tracks) {
       const o = this.outs.get(tr.port);
-      if (o && !this.muted.has(tr.name)) for (const d of chase(tr, this.from)) o.send(d);
+      if (o && !this.isMuted(tr)) for (const d of chase(tr, this.from)) o.send(d);
     }
     clearInterval(this.timer);
     this.timer = setInterval(() => this.pump(), 25) as unknown as number;
@@ -127,14 +138,15 @@ export class PortPlayer implements Player {
   }
 
   private pump() {
-    const now = performance.now(), ahead = 120;
+    const now = performance.now(), ahead = 120 + this.lead;
     this.tracks.forEach((tr, k) => {
       const o = this.outs.get(tr.port), evs = tr.events;
       let i = this.idx[k];
       while (i < evs.length) {
-        const at = this.t0 + ((evs[i].t - this.from) / this.rate) * 1000;
+        if (evs[i].t >= this.limit && (evs[i].data[0] & 0xf0) === 0x90 && evs[i].data[2] > 0) { i++; continue; }   // oltre la fine del tratto ripetuto: niente note nuove
+        const at = this.t0 + ((evs[i].t - this.from) / this.rate) * 1000 - this.lead;
         if (at > now + ahead) break;
-        if (o && !this.muted.has(tr.name)) {
+        if (o && !this.isMuted(tr)) {
           const d = evs[i].data, kind = d[0] & 0xf0, key = `${d[0] & 0x0f}:${d[1]}`;
           o.send(d, Math.max(now, at));
           const s = this.sounding.get(tr.port) ?? new Set<string>();
@@ -165,3 +177,18 @@ export class PortPlayer implements Player {
   pause() { if (this.paused) return; this.from = this.time; this.stopAll(); this.paused = true; }
   finish() { this.pause(); }
 }
+
+/** MIDI Machine Control verso Cubase (Configurazione della sincronizzazione → Controllo macchina: MMC). ID 0x7F = tutti. */
+export const MMC = {
+  stop: [0xf0, 0x7f, 0x7f, 0x06, 0x01, 0xf7],
+  play: [0xf0, 0x7f, 0x7f, 0x06, 0x02, 0xf7],
+  record: [0xf0, 0x7f, 0x7f, 0x06, 0x06, 0xf7],
+  recordExit: [0xf0, 0x7f, 0x7f, 0x06, 0x07, 0xf7],
+  /** Posizionamento all'istante indicato (secondi), in timecode a 25 fps. */
+  locate(sec: number) {
+    const s = Math.max(0, sec), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.floor(s % 60), f = Math.floor((s % 1) * 25);
+    return [0xf0, 0x7f, 0x7f, 0x06, 0x44, 0x06, 0x01, (1 << 5) | h, m, x, f, 0, 0xf7];   // bit 5-6 dell'ora: 25 fps
+  },
+};
+/** Nome della porta loopMIDI per i comandi di trasporto verso Cubase. */
+export const CONTROL_PORT = 'SA Control';

@@ -5,7 +5,7 @@ import { realize, tonalityFromText } from '../ui/src/app/roman';
 import { suggest, exerciseModels } from '../ui/src/app/suggestions';
 import { analyze, parseProgression, chordTones, isChordLine } from '../ui/src/app/harmony';
 import { voiceLead } from '../ui/src/app/piano';
-import { readMidi, secToQuarters, quartersToSec, stepAt, pairScores, clock } from '../ui/src/app/score-time';
+import { readMidi, secToQuarters, quartersToSec, stepAt, pairScores, clock, midiNotes, diffBars, barRanges } from '../ui/src/app/score-time';
 import { readPortTracks, chase, PortPlayer } from '../ui/src/app/score-ports';
 import { readFileSync } from 'node:fs';
 
@@ -126,4 +126,43 @@ test('BBCSO: ogni parte esce sulla sua porta, le parti silenziate no', async () 
   assert.ok(sent['SA Flute'].some((d) => (d[0] & 0xf0) === 0x90 && d[1] > 60), 'note del flauto');
   assert.ok(!(sent['SA Violin I'] ?? []).some((d) => (d[0] & 0xf0) === 0x90), 'violini silenziati');
   assert.ok(sent['SA Cello'].some((d) => d[0] === 0xb0 && d[1] === 123), 'note spente alla pausa');
+});
+
+test('BBCSO: fine del tratto ripetuto e anticipo d\'invio', async () => {
+  const sent: { d: number[]; at: number }[] = [];
+  const o = { name: 'SA Flute', id: 'f', send: (d: number[], at?: number) => { sent.push({ d: [...d], at: at ?? performance.now() }); } };
+  const mk = (names: string[]) => ({ outputs: new Map([o, { ...o, name: 'SA Cello', id: 'c' }, { ...o, name: 'SA Violin I', id: 'v' }].filter((x) => names.includes(x.name)).map((x) => [x.id, x])) }) as unknown as MIDIAccess;
+  const pl = new PortPlayer(BBC, mk(['SA Flute', 'SA Cello', 'SA Violin I']));
+  pl.setRate(16);
+  pl.setLoopEnd(3);                              // solo la prima battuta (3 s a 80 BPM)
+  await pl.play();
+  await new Promise((r) => setTimeout(r, 450));  // 0,45 s × 16 = oltre 7 s di musica
+  pl.pause();
+  const tr = readPortTracks(BBC);
+  const firstAfter = Math.min(...tr.flatMap((t) => t.events.filter((e) => e.t >= 3 && (e.data[0] & 0xf0) === 0x90 && e.data[2] > 0).map((e) => e.data[1])));
+  assert.ok(Number.isFinite(firstAfter));
+  const ons = sent.filter((x) => (x.d[0] & 0xf0) === 0x90 && x.d[2] > 0);
+  const lastT0 = tr.flatMap((t) => t.events.filter((e) => e.t < 3 && (e.data[0] & 0xf0) === 0x90 && e.data[2] > 0)).length;
+  assert.equal(ons.length, lastT0, 'nessuna nota oltre la fine del tratto');
+
+  const pl2 = new PortPlayer(BBC, mk(['SA Flute']));
+  pl2.lead = 80;
+  const t0 = performance.now();
+  sent.length = 0;
+  await pl2.play();
+  pl2.pause();
+  const first = sent.find((x) => (x.d[0] & 0xf0) === 0x90);
+  assert.ok(first && first.at <= t0 + 5, 'la prima nota parte subito anche con l\'anticipo');
+});
+
+test('confronto tra versioni: battute diverse', () => {
+  const n = (track: string, pitch: number, on: number, dur = 1, vel = 80) => ({ track, pitch, on, dur, vel });
+  const starts = [0, 4, 8, 12];
+  const a = [n('Fl', 72, 0), n('Fl', 74, 4), n('Vc', 48, 8, 4), n('Vc', 50, 12, 4)];
+  const b = [n('Fl', 72, 0), n('Fl', 76, 4), n('Vc', 48, 8, 4, 120), n('Vc', 50, 12, 4)];
+  assert.deepEqual(diffBars(a, b, starts, 16), [2, 3]);           // nota cambiata; dinamica cambiata
+  assert.deepEqual(diffBars(a, [...a].reverse(), starts, 16), []);  // l'ordine non conta
+  assert.equal(barRanges([1, 3, 4, 5, 9]), '1, 3–5, 9');
+  const notes = midiNotes(tinyMidi());
+  assert.deepEqual(notes.map((x) => [x.track, x.pitch, x.on, x.dur]), [['Flute', 69, 0, 1], ['Flute', 72, 1, 1]]);
 });

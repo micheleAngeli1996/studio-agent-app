@@ -301,3 +301,22 @@ app-score { display: contents; }
 /* Muta tutti / Attiva tutti: separato dalle parti, stile neutro; acceso (accento) quando tutto è muto */
 .sbar .chip.all { display: inline-flex; align-items: center; gap: 6px; border-color: var(--line2); background: var(--bg); color: var(--text2); text-decoration: none; margin-right: 6px; }
 .sbar .chip.all.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+/* ripeti un tratto di battute */
+.sstrip .sloop { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px 2px 2px; border: 1px solid transparent; border-radius: 8px; }
+.sstrip .sloop.on { border-color: var(--accent-line); background: var(--accent-bg); }
+.sstrip .sloop .btn.sm { display: inline-flex; align-items: center; gap: 5px; }
+.sstrip .sloop input, .sbar input.lead { width: 52px; min-height: 32px; padding: 0 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 6px; }
+/* confronto tra versioni */
+.sstrip .scmp { display: inline-flex; align-items: center; gap: 6px; }
+.sstrip .scmp select { max-width: 170px; }
+.sdiff { margin: 0; padding: 6px 12px; border-top: 1px solid var(--line); color: var(--text2); line-height: 1.8; }
+.sdiff .link { padding: 0 2px; min-height: 0; }
+.sheet .diffmark { position: absolute; pointer-events: none; background: rgba(217, 72, 15, 0.10); border-top: 2px solid rgba(217, 72, 15, 0.55); border-radius: 2px; }
+.sbar .btn.rec { display: inline-flex; align-items: center; gap: 7px; }
+.sbar .btn.rec .dot { width: 9px; height: 9px; border-radius: 50%; background: #d9480f; }
+.sbar .btn.rec.on { border-color: #d9480f; color: #ff8a5c; }
+.sbar .btn.rec.on .dot { animation: recblink 1s steps(2, start) infinite; }
+@keyframes recblink { to { visibility: hidden; } }
+/* sigle degli accordi e segni di condotta sulla partitura */
+.sheet .chordmark { position: absolute; pointer-events: none; font: 600 13px/1 var(--cond, system-ui); color: #1f3a8a; white-space: nowrap; }
+.sheet .warnmark { position: absolute; font: 700 11px/1 var(--cond, system-ui); color: #c92a2a; background: #fff1f0; border: 1px solid #ffa8a8; border-radius: 4px; padding: 1px 3px; cursor: help; }

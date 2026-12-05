@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.7 — 2026-12-05
+
+### Nuovo
+- **Ripeti un tratto**: «ripeti» con le battute di inizio e fine fa suonare in loop solo quel passaggio; Maiusc+clic su una battuta ne fa la fine del tratto.
+- **Anticipo** (uscita MIDI/BBCSO): manda le note qualche millisecondo prima, per compensare la latenza di Cubase; il cursore tiene conto anche della latenza della scheda audio, così resta allineato a quello che si sente.
+- **Cambi di tempo, metro e tonalità** a metà brano: le partiture di `score.py` li accettano (campo `changes`, con rit./accel.), l'import da Dorico li conserva e l'ascolto li segue (soundfont, MIDI e BBCSO).
+- **Confronta con…**: due versioni della stessa partitura una accanto all'altra. Le battute che suonano diversamente sono segnate sulla partitura e in un elenco cliccabile; «⇄ A/B» passa all'altra versione restando sulla stessa battuta, con le stesse parti mute e senza fermare l'ascolto.
+- **Registra in Cubase** (uscita BBCSO): con la porta loopMIDI «SA Control» come ingresso MMC di Cubase, l'app riavvolge, avvia la registrazione, suona il brano e la ferma: in Cubase restano le parti MIDI di tutti gli strumenti, pronte per l'export degli stem.
+- **Percussioni BBCSO**: rullante, gran cassa, piatti, triangolo, tamburello, tam-tam e tamburo tenore escono ognuno sulla propria porta («SA Snare», «SA Cymbal», …) con le note giuste per gli strumenti BBCSO.
+- **Sigle**: le sigle degli accordi sopra le battute e un segno sulle battute con quinte o ottave parallele tra parti reali (i raddoppi d'orchestra non contano), con il dettaglio di strumenti e note nel suggerimento (`tools/score_harmony.py`).
+
 ## 0.6.6 — 2026-12-05
 
 ### Nuovo

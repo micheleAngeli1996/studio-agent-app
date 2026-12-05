@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('studio', {
   readFile: (p) => ipcRenderer.invoke('file:read', p),
   runTool: (cmd) => ipcRenderer.invoke('tools:run', cmd),
   importScore: (song) => ipcRenderer.invoke('score:import', song),
+  scoreHarmony: (jsonPath) => ipcRenderer.invoke('score:harmony', jsonPath),
   scoreBbcso: (jsonPath, edition) => ipcRenderer.invoke('score:bbcso', jsonPath, edition),
   soundfont: () => ipcRenderer.invoke('soundfont:get'),
   pickSoundfont: (reset) => ipcRenderer.invoke('soundfont:pick', reset),

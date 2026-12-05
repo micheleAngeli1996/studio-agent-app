@@ -4,9 +4,9 @@ import { Component, ChangeDetectionStrategy, ElementRef, OnDestroy, OnInit, comp
 import { FormsModule } from '@angular/forms';
 import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { api, isDemo, SongFile } from './api';
-import { MidiInfo, MidiPart, ScorePair, clock, pairScores, quartersToSec, readMidi, secToQuarters, stepAt } from './score-time';
+import { MidiInfo, MidiNote, MidiPart, ScorePair, barRanges, clock, diffBars, midiNotes, pairScores, quartersToSec, readMidi, secToQuarters, stepAt } from './score-time';
 import { ScoreEngine } from './score-audio';
-import { Player, PortPlayer } from './score-ports';
+import { CONTROL_PORT, MMC, Player, PortPlayer } from './score-ports';
 
 export interface BbcsoPart { part: string; port: string; preset: string | null; articulations: Record<string, number>; missing: string[]; }
 
@@ -71,6 +71,41 @@ export class ScoreView implements OnDestroy, OnInit {
   dur = signal(0);
   measure = signal(0);
   measures = signal(0);
+  /** Ripetizione di un tratto: dalla battuta loopA alla loopB comprese. */
+  loopOn = signal(false);
+  loopA = signal(1);
+  loopB = signal(4);
+  /** Sigle degli accordi sopra la partitura e controlli di condotta (quinte/ottave parallele). */
+  harmOn = signal(lsGet('.harm') === '1');
+  harmBars = signal<{ bar: number; chords: string[] }[]>([]);
+  harmWarn = signal<{ bar: number; kind: string; parts: string[]; pairs: number; voices: string[]; notes: string }[]>([]);
+  private harmKey = '';
+  /** Battute con segnalazioni, una volta sola ciascuna, con il dettaglio nel suggerimento. */
+  warnList = computed(() => {
+    const m = new Map<number, string[]>();
+    for (const w of this.harmWarn()) m.set(w.bar, [...(m.get(w.bar) ?? []), this.warnTitle(w)]);
+    return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([bar, t]) => ({ bar, title: t.join('\n') }));
+  });
+  /** Confronto tra versioni: l'altra partitura e le battute in cui suonano diversamente. */
+  compareWith = signal('');
+  diffs = signal<number[]>([]);
+  readonly barRanges = barRanges;
+  /** Le altre partiture con MIDI, possibili termini di confronto (prima quelle con lo stesso nome di base, es. orchestra-v3). */
+  comparable = computed(() => {
+    const cur = this.current();
+    if (!cur) return [];
+    const base = (n: string) => n.replace(/[-_ ]?v?\d+$/i, '').toLowerCase();
+    return this.pairs().filter((p) => p.name !== cur.name && p.mid && p.xml)
+      .sort((a, b) => Number(base(b.name) === base(cur.name)) - Number(base(a.name) === base(cur.name)) || a.name.localeCompare(b.name));
+  });
+  private notesCache = new Map<string, MidiNote[]>();
+  /** Stato da ripristinare dopo il cambio di versione (battuta, ascolto in corso, parti mute). */
+  private restore: { bar: number; play: boolean; muted: string[] } | null = null;
+  /** Registrazione in Cubase in corso (comandi MMC sulla porta «SA Control»). */
+  recording = signal(false);
+  private recTimer = 0;
+  /** Anticipo d'invio verso Cubase/BBCSO e porte MIDI (ms), per allineare suono e cursore. */
+  lead = signal(+(lsGet('.lead') || 0) || 0);
   rate = signal(+(lsGet('.rate') || 1) || 1);
   zoom = signal(+(lsGet('.zoom') || 0.75) || 0.75);
   parts = signal<MidiPart[]>([]);
@@ -90,6 +125,8 @@ export class ScoreView implements OnDestroy, OnInit {
   private autoScroll = 0;
   private steps: number[] = [];
   private stepMeasures: number[] = [];
+  /** Inizio di ogni battuta, in quarti dall'inizio (dalla partitura). */
+  private barStarts: number[] = [];
   private cur = 0;
   private raf = 0;
   private token = 0;
@@ -178,6 +215,7 @@ export class ScoreView implements OnDestroy, OnInit {
       osmd.zoom = this.zoom();
       osmd.render();
       this.buildSteps();
+      void this.afterLoad();
       if (!p.mid) this.msg.set(`Manca «${p.name}.mid»: la partitura si vede ma non si ascolta.`);
     } catch (e) {
       this.msg.set(`La partitura non si apre (${(e as Error).message}). Se viene da Dorico, esportala come MusicXML non compresso.`);
@@ -213,9 +251,142 @@ export class ScoreView implements OnDestroy, OnInit {
     this.steps = steps.length ? steps : [0];
     this.stepMeasures = ms.length ? ms : [1];
     this.measures.set(Math.max(0, ...ms));
+    try { this.barStarts = this.osmd!.Sheet.SourceMeasures.map((m) => m.AbsoluteTimestamp.RealValue * 4); } catch { this.barStarts = []; }
+    if (this.loopB() > this.measures()) { this.loopA.set(1); this.loopB.set(Math.min(4, this.measures() || 1)); }
     c.reset(); this.cur = 0;
     this.measure.set(this.stepMeasures[0]);
     if (!this.dur() && this.osmd) this.dur.set(0);
+  }
+
+  /** Dopo il caricamento: stato ripreso dal cambio di versione, battute diverse da evidenziare. */
+  private async afterLoad() {
+    const r = this.restore;
+    this.restore = null;
+    if (r) {
+      this.muted.set(this.parts().filter((p) => r.muted.includes(p.name)).map((p) => p.channel));
+      const q = this.barStarts[Math.min(r.bar, this.barStarts.length) - 1];
+      if (q !== undefined && this.info) this.syncTo(quartersToSec(this.info, q));
+      if (r.play) void this.togglePlay();
+    }
+    await this.computeDiff();
+    await this.computeHarmony();
+  }
+  async toggleHarmony() {
+    this.harmOn.update((v) => !v); lsSet('.harm', this.harmOn() ? '1' : '0');
+    await this.computeHarmony();
+  }
+  private async computeHarmony() {
+    const p = this.current();
+    if (!this.harmOn() || !p?.json) { this.harmBars.set([]); this.harmWarn.set([]); this.harmKey = ''; this.drawHarmony(); return; }
+    const key = p.json + '|' + p.jsonTime;
+    if (key !== this.harmKey) {
+      this.busy.set('Analizzo l\'armonia della partitura…');
+      const r = await api.scoreHarmony(p.json);
+      this.busy.set('');
+      if (!r.ok) { this.msg.set(r.message ?? 'Analisi armonica non riuscita.'); this.harmBars.set([]); this.harmWarn.set([]); }
+      else { this.harmBars.set(r.bars ?? []); this.harmWarn.set(r.warnings ?? []); this.harmKey = key; }
+    }
+    this.drawHarmony();
+  }
+  warnTitle(w: { kind: string; parts: string[]; pairs: number; voices: string[]; notes: string }) {
+    return `${w.kind}: ${w.parts[0]} e ${w.parts[1]}, ${w.notes}` + (w.pairs > 1 ? ` (anche ${w.voices.join(', ')}, che raddoppiano le stesse voci)` : '');
+  }
+  /** Sigle sopra il primo pentagramma di ogni battuta, e un segno rosso sulle battute con quinte/ottave parallele. */
+  private drawHarmony() {
+    const box = this.sheet()?.nativeElement, osmd = this.osmd;
+    if (!box) return;
+    box.querySelectorAll('.chordmark, .warnmark').forEach((e) => e.remove());
+    if (!osmd || !this.harmOn() || (!this.harmBars().length && !this.harmWarn().length)) return;
+    const svg = box.querySelector('svg');
+    if (!svg) return;
+    const sr = svg.getBoundingClientRect(), br = box.getBoundingClientRect();
+    const ox = sr.left - br.left + box.scrollLeft, oy = sr.top - br.top + box.scrollTop, u = 10 * osmd.zoom;
+    const warnBars = new Map<number, string[]>();
+    for (const w of this.harmWarn()) warnBars.set(w.bar, [...(warnBars.get(w.bar) ?? []), this.warnTitle(w)]);
+    try {
+      const list = osmd.GraphicSheet.MeasureList;
+      const put = (cls: string, text: string, x: number, y: number, title = '') => {
+        const d = document.createElement('div');
+        d.className = cls; d.textContent = text; if (title) d.title = title;
+        Object.assign(d.style, { left: `${ox + x * u}px`, top: `${oy + y * u}px` });
+        box.appendChild(d);
+      };
+      for (const b of this.harmBars()) {
+        const m = list[b.bar - 1]?.find((x) => !!x);
+        if (!m || !b.chords.length) continue;
+        const ps = m.PositionAndShape, x0 = ps.AbsolutePosition.x, y0 = ps.AbsolutePosition.y, w = ps.Size.width;
+        b.chords.forEach((c, i) => put('chordmark', c, x0 + 0.6 + (w * i) / b.chords.length, y0 - 6.2));
+      }
+      for (const [bar, titles] of warnBars) {
+        const m = list[bar - 1]?.find((x) => !!x);
+        if (!m) continue;
+        const ps = m.PositionAndShape;
+        put('warnmark', '‖5', ps.AbsolutePosition.x + ps.Size.width - 2.2, ps.AbsolutePosition.y - 6.2, titles.join('\n'));
+      }
+    } catch { /* struttura interna di OSMD diversa: niente sigle */ }
+  }
+  private async notesOf(path: string, stamp?: string) {
+    const key = path + '|' + (stamp ?? '');
+    if (!this.notesCache.has(key)) {
+      const b = await api.readFile(path);
+      this.notesCache.set(key, b ? midiNotes(b) : []);
+    }
+    return this.notesCache.get(key)!;
+  }
+  private async computeDiff() {
+    const cur = this.current(), other = this.pairs().find((p) => p.name === this.compareWith());
+    if (!cur?.mid || !other?.mid || !this.barStarts.length || !this.info) { this.diffs.set([]); this.drawDiff(); return; }
+    const [a, b] = await Promise.all([this.notesOf(cur.mid, cur.stamp), this.notesOf(other.mid, other.stamp)]);
+    this.diffs.set(diffBars(a, b, this.barStarts, this.info.endTick / this.info.tpq));
+    this.drawDiff();
+  }
+  setCompare(name: string) {
+    this.compareWith.set(name);
+    void this.computeDiff();
+  }
+  /** Passa all'altra versione restando alla stessa battuta (e continuando ad ascoltare, se stavi ascoltando). */
+  swapVersion() {
+    const other = this.compareWith(), cur = this.current()?.name;
+    if (!other || !cur) return;
+    this.restore = { bar: Math.max(1, this.measure()), play: this.playing(), muted: this.mutedNames() };
+    this.compareWith.set(cur);
+    this.select(other);
+  }
+  goBar(n: number) {
+    const q = this.barStarts[n - 1];
+    if (q !== undefined && this.info) { this.userScroll = 0; void this.seek(quartersToSec(this.info, q)); this.followCursor(true); }
+  }
+  /** Evidenzia sulla partitura le battute diverse dall'altra versione (riquadri sopra il disegno). */
+  private drawDiff() {
+    const box = this.sheet()?.nativeElement, osmd = this.osmd;
+    if (!box) return;
+    box.querySelectorAll('.diffmark').forEach((e) => e.remove());
+    const set = new Set(this.diffs());
+    if (!osmd || !set.size) return;
+    const svg = box.querySelector('svg');
+    if (!svg) return;
+    const sr = svg.getBoundingClientRect(), br = box.getBoundingClientRect();
+    const ox = sr.left - br.left + box.scrollLeft, oy = sr.top - br.top + box.scrollTop, u = 10 * osmd.zoom;
+    try {
+      osmd.GraphicSheet.MeasureList.forEach((staves, i) => {
+        if (!set.has(i + 1)) return;
+        const ms = staves.filter((m) => !!m);
+        if (!ms.length) return;
+        // una battuta può andare a capo su più sistemi: un riquadro per ogni gruppo con la stessa x
+        const byX = new Map<number, typeof ms>();
+        for (const m of ms) { const x = Math.round(m.PositionAndShape.AbsolutePosition.x * 10); byX.set(x, [...(byX.get(x) ?? []), m]); }
+        for (const g of byX.values()) {
+          const a = g[0].PositionAndShape, x = a.AbsolutePosition.x, w = a.Size.width;
+          const top = Math.min(...g.map((m) => m.PositionAndShape.AbsolutePosition.y)) - 1;
+          const bot = Math.max(...g.map((m) => m.PositionAndShape.AbsolutePosition.y + m.PositionAndShape.Size.height)) + 1;
+          const d = document.createElement('div');
+          d.className = 'diffmark';
+          d.title = `Battuta ${i + 1}: diversa in «${this.compareWith()}»`;
+          Object.assign(d.style, { left: `${ox + x * u}px`, top: `${oy + top * u}px`, width: `${w * u}px`, height: `${(bot - top) * u}px` });
+          box.appendChild(d);
+        }
+      });
+    } catch { /* struttura interna di OSMD diversa: niente evidenziazione */ }
   }
 
   private afterRender() {
@@ -223,6 +394,8 @@ export class ScoreView implements OnDestroy, OnInit {
     if (!c || !this.steps.length) return;
     // dopo un nuovo disegno (zoom, larghezza) rimette il cursore dove stava
     const k = this.cur; c.reset(); this.cur = 0; this.moveTo(k);
+    this.drawDiff();
+    this.drawHarmony();
   }
 
   // ---------- cursore ----------
@@ -254,6 +427,41 @@ export class ScoreView implements OnDestroy, OnInit {
     this.follow.update((v) => !v); lsSet('.follow', this.follow() ? '1' : '0');
     if (this.follow()) { this.userScroll = 0; this.followCursor(true); }
   }
+  // ---------- tratto da ripetere ----------
+  /** Inizio e fine (secondi) del tratto, o null se non si può calcolare. */
+  private loopSecs(): [number, number] | null {
+    if (!this.info || !this.barStarts.length) return null;
+    const a = Math.max(1, Math.min(this.loopA(), this.loopB())), b = Math.max(this.loopA(), this.loopB());
+    const qa = this.barStarts[a - 1], qb = b < this.barStarts.length ? this.barStarts[b] : this.info.endTick / this.info.tpq;
+    if (qa === undefined || qb === undefined || qb <= qa) return null;
+    return [quartersToSec(this.info, qa), Math.min(this.dur() || Infinity, quartersToSec(this.info, qb))];
+  }
+  toggleLoop() {
+    if (!this.loopOn()) {
+      // primo uso: dalla battuta in cui sei, per quattro battute (o quelle già scelte se la comprendono)
+      const m = Math.max(1, this.measure());
+      if (m < this.loopA() || m > this.loopB()) { this.loopA.set(m); this.loopB.set(Math.min(this.measures() || m, m + 3)); }
+    }
+    this.loopOn.update((v) => !v);
+    this.applyLoop();
+  }
+  setLoopBar(which: 'a' | 'b', v: number) {
+    const n = Math.max(1, Math.min(this.measures() || 1, Math.round(+v || 1)));
+    (which === 'a' ? this.loopA : this.loopB).set(n);
+    if (this.loopA() > this.loopB()) (which === 'a' ? this.loopB : this.loopA).set(n);
+    this.applyLoop();
+  }
+  private applyLoop() {
+    const r = this.loopOn() ? this.loopSecs() : null;
+    this.player?.setLoopEnd?.(r ? r[1] : null);
+    if (r && this.playing() && (this.pos() < r[0] - 0.05 || this.pos() >= r[1])) void this.seek(r[0]);
+  }
+  setLead(ms: number) {
+    const v = Math.max(0, Math.min(500, Math.round(+ms || 0)));
+    this.lead.set(v); lsSet('.lead', String(v));
+    if (this.player instanceof PortPlayer) this.player.lead = v;
+  }
+
   private syncTo(sec: number) {
     this.pos.set(sec);
     if (!this.info || !this.osmd) return;
@@ -281,7 +489,19 @@ export class ScoreView implements OnDestroy, OnInit {
           if (!best || d < best.d) best = { q: m.parentSourceMeasure.AbsoluteTimestamp.RealValue * 4, d };
         }
       }
-      if (best && best.d < 12) void this.seek(quartersToSec(this.info, best.q), false);
+      if (best && best.d < 12) {
+        if (ev.shiftKey) {                                   // Maiusc+clic: il tratto da ripetere arriva fin qui
+          const bar = this.barStarts.findIndex((q) => Math.abs(q - best!.q) < 1e-6) + 1;
+          if (bar > 0) {
+            if (!this.loopOn() || bar < this.loopA()) this.loopA.set(Math.min(bar, Math.max(1, this.measure())));
+            this.loopB.set(Math.max(bar, this.loopA()));
+            this.loopOn.set(true);
+            this.applyLoop();
+          }
+          return;
+        }
+        void this.seek(quartersToSec(this.info, best.q), false);
+      }
     } catch { /* struttura interna diversa: ignora il clic */ }
   }
 
@@ -358,6 +578,10 @@ export class ScoreView implements OnDestroy, OnInit {
     if (!e) return;
     if (e.duration > 0 && this.output() === 'bbcso') this.dur.set(Math.max(this.dur(), e.duration));
     if (this.pos() >= this.dur() - 0.05) this.pos.set(0);
+    const lr = this.loopOn() ? this.loopSecs() : null;
+    if (lr && (this.pos() < lr[0] - 0.05 || this.pos() >= lr[1] - 0.05)) this.pos.set(lr[0]);   // si parte dal tratto da ripetere
+    e.setLoopEnd?.(lr ? lr[1] : null);
+    if (e instanceof PortPlayer) e.lead = this.lead();
     this.userScroll = 0;
     e.time = this.pos();
     await e.play();
@@ -371,7 +595,15 @@ export class ScoreView implements OnDestroy, OnInit {
       // il sequencer gira nel worklet: subito dopo play() o un salto, tempo e stato arrivano con un attimo di ritardo
       const settling = performance.now() - t0 < 400;
       const t = e.time;
-      if (!settling) this.syncTo(t);
+      const heard = Math.max(0, t - (e.latency ?? 0));                // il cursore segue ciò che si sente
+      if (!settling) this.syncTo(heard);
+      const lr = this.loopOn() ? this.loopSecs() : null;
+      if (!settling && lr && !e.paused && t >= lr[1] - 0.03) {       // fine del tratto: si torna all'inizio
+        e.time = lr[0];
+        this.syncTo(lr[0]);
+        this.loop(e);
+        return;
+      }
       if (!settling && (e.paused || t >= this.dur() - 0.03)) {   // fine del brano: lascia sfumare le code e torna all'inizio
         if (!e.paused) e.finish();
         this.playing.set(false); this.syncTo(0); return;
@@ -381,9 +613,57 @@ export class ScoreView implements OnDestroy, OnInit {
     this.raf = requestAnimationFrame(tick);
   }
   private stopLoop() { cancelAnimationFrame(this.raf); this.raf = 0; }
+
+  // ---------- registrazione in Cubase ----------
+  private async controlPort(): Promise<MIDIOutput | null> {
+    try {
+      const acc = await navigator.requestMIDIAccess({ sysex: true });
+      return [...acc.outputs.values()].find((o) => (o.name ?? '').trim().toLowerCase() === CONTROL_PORT.toLowerCase()) ?? null;
+    } catch { return null; }
+  }
+  /** Cubase registra (MMC) mentre Studio Agent suona la partitura da capo sulle porte BBCSO: ogni traccia armata riceve la sua parte. */
+  async recordInCubase() {
+    if (this.recording()) { await this.stopRecording(); return; }
+    if (this.output() !== 'bbcso') { this.msg.set('La registrazione in Cubase usa l\'uscita «BBC Symphony Orchestra · Cubase».'); return; }
+    const ctl = await this.controlPort();
+    if (!ctl) {
+      this.msg.set(`Manca la porta loopMIDI «${CONTROL_PORT}»: creala in loopMIDI e in Cubase imposta Trasporto → Configurazione della sincronizzazione del progetto → Controllo macchina: MMC, ingresso «${CONTROL_PORT}» (guida: docs/bbcso-cubase.md).`);
+      return;
+    }
+    this.halt();
+    const e = await this.engine();
+    if (!e) return;
+    this.loopOn.set(false); this.applyLoop();
+    this.syncTo(0);
+    ctl.send(MMC.stop);
+    ctl.send(MMC.locate(0), performance.now() + 50);
+    ctl.send(MMC.record, performance.now() + 250);
+    this.recording.set(true);
+    this.notice.set('Cubase registra: tieni armate le tracce SA. La registrazione si ferma da sola alla fine (o con ●).');
+    await new Promise((r) => setTimeout(r, 1500));            // Cubase parte: un attimo di margine prima della prima nota
+    if (!this.recording()) return;
+    await this.togglePlay();
+    const tail = () => {                                       // a fine brano lascia sfumare le code, poi ferma Cubase
+      if (!this.recording()) return;
+      if (this.playing()) { this.recTimer = window.setTimeout(tail, 300); return; }
+      this.recTimer = window.setTimeout(() => void this.stopRecording(true), 3000);
+    };
+    this.recTimer = window.setTimeout(tail, 1000);
+  }
+  async stopRecording(done = false) {
+    clearTimeout(this.recTimer);
+    this.halt();
+    const ctl = await this.controlPort();
+    ctl?.send(MMC.stop);
+    this.recording.set(false);
+    this.notice.set(done
+      ? 'Registrazione in Cubase finita. Per gli stem: in Cubase File → Esporta → Mixdown audio, «Canali multipli» con le tracce SA; poi trascinali nella fase Mix.'
+      : 'Registrazione in Cubase fermata.');
+  }
   /** Pausa: il cursore resta dov'è. */
   halt() {
     this.stopLoop();
+    if (this.recording() && this.playing()) { clearTimeout(this.recTimer); void this.controlPort().then((c) => c?.send(MMC.stop)); this.recording.set(false); }
     if (this.playing()) this.player?.pause();
     this.playing.set(false);
   }

@@ -65,6 +65,8 @@ export class ScoreEngine implements Player {
   finish() { this.seq.pause(); }
   get paused() { return this.seq.paused; }
   get time() { return this.seq.currentTime; }
+  /** Ritardo d'uscita della scheda audio (secondi): il cursore lo compensa. */
+  get latency() { return this.port ? 0 : (this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0); }
   set time(t: number) { this.seq.currentTime = Math.max(0, t); }
   get duration() { return this.seq.duration; }
   setRate(r: number) { this.seq.playbackRate = r; }

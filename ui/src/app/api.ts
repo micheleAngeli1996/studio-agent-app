@@ -49,6 +49,8 @@ export interface StudioApi {
   runTool(command: string): Promise<{ ok: boolean; out: string }>;
   importScore(song: string): Promise<{ ok: boolean; canceled?: boolean; message?: string; name?: string; json?: string; parts?: string[];
     bars?: number; warnings?: string[]; report?: string[] }>;
+  scoreHarmony(jsonPath: string): Promise<{ ok: boolean; message?: string; key?: string; bars?: { bar: number; chords: string[] }[];
+    warnings?: { bar: number; kind: string; parts: string[]; pairs: number; voices: string[]; notes: string }[] }>;
   scoreBbcso(jsonPath: string, edition?: string): Promise<{ ok: boolean; message?: string; file?: string; edition?: string; ports?: string[];
     parts?: { part: string; port: string; preset: string | null; articulations: Record<string, number>; missing: string[] }[] }>;
   soundfont(): Promise<{ name: string; custom: boolean; data: Uint8Array } | null>;
@@ -92,7 +94,7 @@ function demoApi(): StudioApi {
       .map(([name, role]) => ({ name, role, instrument: '' })),
     decisions: [{ date: '2026-11-11', agent: 'regola di progetto', text: 'ordine delle tracce: melodia, accompagnamento armonico, basso e batteria' }],
     versions: [{ date: '2026-11-11', file: 'test/brano-prova/mix_problematic.wav', lufs: '−8,7', truePeak: '−0,08 dBTP', note: 'da rifare al mix' }],
-    files: ['score_example.musicxml', 'score_example.mid'].map((name) => ({ name, kind: 'score', path: 'demo/' + name })),
+    files: ['score_example.musicxml', 'score_example.mid', 'score_example-v2.musicxml', 'score_example-v2.mid'].map((name) => ({ name, kind: 'score', path: 'demo/' + name })),
   };
   const songs = [song];
   const log: UsageEntry[] = [];
@@ -111,6 +113,7 @@ function demoApi(): StudioApi {
     onScoreEvent: () => () => {},
     runTool: async () => ({ ok: false, out: 'Solo nell\'app.' }),
     importScore: async () => ({ ok: false, message: 'L\'importazione funziona solo nell\'app (serve Python).' }),
+    scoreHarmony: async () => ({ ok: false, message: 'Le sigle funzionano solo nell\'app (serve Python).' }),
     scoreBbcso: async () => ({ ok: false, message: 'BBCSO funziona solo nell\'app (serve Python e tools/bbcso.py).' }),
     pythonInfo: async () => ({ path: 'python', version: '3.13.5', missing: [] }),
     chooseRoot: async () => ({ ok: false, root: '(anteprima)', message: 'Disponibile solo nell\'app.' }),

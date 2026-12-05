@@ -17,6 +17,17 @@
           @for (p of pairs(); track p.name) { <option [value]="p.name">{{ p.name }}</option> }
         </select>
       } @else { <span class="mono small">{{ current()?.name }}</span> }
+      @if (comparable().length) {
+        <span class="scmp" [class.on]="!!compareWith()" role="group" aria-label="Confronto tra versioni">
+          <select class="mono" aria-label="Versione da confrontare" [ngModel]="compareWith()" (ngModelChange)="setCompare($event)" title="Confronta con un'altra versione: le battute diverse si evidenziano">
+            <option value="">confronta con…</option>
+            @for (p of comparable(); track p.name) { <option [value]="p.name">{{ p.name }}</option> }
+          </select>
+          @if (compareWith()) {
+            <button class="btn sm" type="button" (click)="swapVersion()" [title]="'Passa a «' + compareWith() + '» restando a questa battuta'">⇄ A/B</button>
+          }
+        </span>
+      }
       <button class="btn sq" type="button" (click)="togglePlay()" [disabled]="!current()?.mid || !!busy()" [attr.aria-label]="playing() ? 'Pausa' : 'Ascolta'" [title]="playing() ? 'Pausa (spazio)' : 'Ascolta (spazio)'">
         @if (playing()) { <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg> }
         @else { <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9.5-5.5z"/></svg> }
@@ -26,11 +37,22 @@
       </button>
       <span class="mono small pos">@if (measures()) { bat. {{ measure() }}/{{ measures() }} · }{{ clock(pos()) }} / {{ clock(dur()) }}</span>
       <input class="seek" type="range" min="0" [max]="dur() || 1" step="0.1" [value]="pos()" (input)="seek(+$any($event.target).value)" aria-label="Posizione" [disabled]="!dur()">
+      <span class="sloop" [class.on]="loopOn()" role="group" aria-label="Ripeti un tratto di battute">
+        <button class="btn sm" type="button" [class.on]="loopOn()" [attr.aria-pressed]="loopOn()" (click)="toggleLoop()" [disabled]="!measures()"
+          title="Ripeti a ciclo le battute indicate (Maiusc+clic su una battuta: il tratto arriva fin lì)">
+          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V6a2 2 0 0 1 2-2h8l-2-2M13 9v1a2 2 0 0 1-2 2H3l2 2"/></svg>
+          ripeti
+        </button>
+        <label class="small dim">bat. <input class="mono" type="number" min="1" [max]="measures()" [value]="loopA()" (change)="setLoopBar('a', $any($event.target).value)" aria-label="Prima battuta del tratto"></label>
+        <label class="small dim">– <input class="mono" type="number" min="1" [max]="measures()" [value]="loopB()" (change)="setLoopBar('b', $any($event.target).value)" aria-label="Ultima battuta del tratto"></label>
+      </span>
       <label class="small dim">tempo
         <select [ngModel]="rate()" (ngModelChange)="setRate(+$event)" aria-label="Velocità di ascolto">
           @for (r of rates; track r) { <option [value]="r">{{ r * 100 }}%</option> }
         </select>
       </label>
+      <button class="btn sm" type="button" [class.on]="harmOn()" [attr.aria-pressed]="harmOn()" (click)="toggleHarmony()" [disabled]="!current()?.json"
+        title="Sigle degli accordi sopra le battute e quinte/ottave parallele tra le parti reali (serve la sorgente .json)">sigle</button>
       <button class="btn sm" type="button" [class.on]="follow()" [attr.aria-pressed]="follow()" (click)="toggleFollow()" title="La pagina scorre con l'ascolto; se scorri a mano si ferma per qualche secondo">segui</button>
       <span class="szoom">
         <button class="btn sq" type="button" (click)="setZoom(-0.1)" aria-label="Riduci" title="Riduci">−</button>
@@ -82,6 +104,11 @@
           }
         </div>
       }
+      @if (output() !== 'sf') {
+        <label class="small dim" title="Manda le note in anticipo di questi millisecondi, per compensare il ritardo di Cubase e del plugin: suono e cursore coincidono">anticipo
+          <input class="mono lead" type="number" min="0" max="500" step="10" [value]="lead()" (change)="setLead($any($event.target).value)" aria-label="Anticipo d'invio in millisecondi"> ms
+        </label>
+      }
       <label class="small dim out">uscita
         <select [ngModel]="output()" (ngModelChange)="setOutput($event)" (focus)="refreshOutputs()" aria-label="Uscita dell'ascolto">
           <option value="sf">Soundfont interno@if (bank()) { · {{ bank() }} }</option>
@@ -90,6 +117,12 @@
           @if (output() !== 'sf' && output() !== 'bbcso' && !outputs().length) { <option [value]="output()">MIDI (porta salvata)</option> }
         </select>
       </label>
+      @if (output() === 'bbcso') {
+        <button class="btn small rec" type="button" [class.on]="recording()" (click)="recordInCubase()" [disabled]="!current()?.json && !current()?.bbcso"
+          [title]="recording() ? 'Ferma la registrazione in Cubase' : 'Cubase registra (comandi MMC sulla porta «SA Control») mentre la partitura suona da capo su BBCSO'">
+          <span class="dot" aria-hidden="true"></span>{{ recording() ? 'Ferma registrazione' : 'Registra in Cubase' }}
+        </button>
+      }
       @if (output() === 'bbcso' && bbcso(); as b) {
         <details class="bbc small">
           <summary>BBCSO {{ b.edition }} · {{ b.parts.length }} parti@if (b.missing.length) { · <span class="warn">{{ b.missing.length }} porte mancanti</span> }</summary>
@@ -110,6 +143,22 @@
       @if (output() === 'sf') { <button class="btn ghost2 small" type="button" (click)="chooseSoundfont()" title="Usa un tuo soundfont .sf2/.sf3 al posto di quello incluso">Soundfont…</button> }
       @if (bank() && output() === 'sf') { <button class="link small" type="button" (click)="chooseSoundfont(true)">incluso</button> }
     </div>
+  }
+  @if (open() && harmOn() && harmWarn().length && !busy() && !(away() && !detached())) {
+    <p class="sdiff small" role="status">
+      <span>Quinte/ottave parallele tra parti reali: </span>
+      @for (w of warnList().slice(0, 40); track w.bar; let last = $last) { <button type="button" class="link" (click)="goBar(w.bar)" [title]="w.title">{{ w.bar }}</button>@if (!last) {<span>, </span>} }
+      @if (warnList().length > 40) { <span> … ({{ warnList().length }} battute)</span> }
+    </p>
+  }
+  @if (open() && compareWith() && !busy() && !(away() && !detached())) {
+    <p class="sdiff small" role="status">
+      @if (diffs().length) {
+        <span>Diverse da «{{ compareWith() }}»: </span>
+        @for (r of diffs().slice(0, 40); track r; let last = $last) { <button type="button" class="link" (click)="goBar(r)">{{ r }}</button>@if (!last) {<span>, </span>} }
+        @if (diffs().length > 40) { <span> … ({{ diffs().length }} in tutto)</span> }
+      } @else { <span>Nessuna battuta diversa da «{{ compareWith() }}» (note, durate, dinamiche e strumenti uguali).</span> }
+    </p>
   }
   @if (open() && (busy() || msg() || notice())) { <p class="smsg small" role="status">{{ busy() || msg() || notice() }}</p> }
   <div class="sheet" #sheet [hidden]="!open() || !pairs().length || !current()?.xml || (away() && !detached())" (click)="onSheetClick($event)" (scroll)="onSheetScroll()" (wheel)="onSheetWheel()" title="Clic su una battuta per ascoltare da lì"></div>

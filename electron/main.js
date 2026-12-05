@@ -232,6 +232,15 @@ ipcMain.handle('score:import', async (_e, song) => {
   if (!line) return { ok: false, message: lastLine(out.err) || 'tools/xml2score.py non ha risposto' };
   return JSON.parse(line);
 });
+// Sigle degli accordi battuta per battuta e quinte/ottave parallele tra le parti reali (tools/score_harmony.py)
+ipcMain.handle('score:harmony', async (_e, jsonPath) => {
+  if (!inside(jsonPath) || !/\.json$/i.test(jsonPath)) return { ok: false, message: 'Partitura fuori dalla cartella del progetto' };
+  if (!fs.existsSync(path.join(ROOT, 'tools', 'score_harmony.py'))) return { ok: false, message: 'Manca tools/score_harmony.py nella cartella studio-agent' };
+  const r = await runPy([path.join(ROOT, 'tools', 'score_harmony.py'), jsonPath, '--json']);
+  const line = r.out.trim().split(/\r?\n/).reverse().find((l) => l.startsWith('{'));
+  if (!line) return { ok: false, message: lastLine(r.err) || 'tools/score_harmony.py non ha risposto' };
+  return JSON.parse(line);
+});
 ipcMain.handle('score:bbcso', async (_e, jsonPath, edition) => {
   if (!inside(jsonPath) || !/\.json$/i.test(jsonPath)) return { ok: false, message: 'Partitura fuori dalla cartella del progetto' };
   if (!fs.existsSync(path.join(ROOT, 'tools', 'bbcso.py'))) return { ok: false, message: 'Manca tools/bbcso.py nella cartella studio-agent' };

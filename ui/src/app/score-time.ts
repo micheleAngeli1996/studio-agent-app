@@ -102,3 +102,72 @@ export function clock(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+export interface MidiNote { track: string; pitch: number; vel: number; on: number; dur: number; }
+
+/** Note di un MIDI (in quarti), con il nome della traccia: servono per confrontare due versioni. */
+export function midiNotes(buf: Uint8Array): MidiNote[] {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const tpq = dv.getUint16(12) & 0x7fff || 480;
+  const dec = new TextDecoder();
+  const out: MidiNote[] = [];
+  let o = 8 + dv.getUint32(4);
+  while (o + 8 <= buf.length) {
+    const len = dv.getUint32(o + 4), start = o + 8, end = Math.min(buf.length, start + len);
+    const isTrack = String.fromCharCode(...buf.subarray(o, o + 4)) === 'MTrk';
+    o = end;
+    if (!isTrack) continue;
+    let p = start, tick = 0, run = 0, name = '';
+    const open = new Map<string, { tick: number; vel: number }[]>();
+    const vlq = () => { let v = 0, b; do { b = buf[p++]; v = (v << 7) | (b & 0x7f); } while (b & 0x80 && p < end); return v; };
+    while (p < end) {
+      tick += vlq();
+      let st = buf[p];
+      if (st & 0x80) p++; else st = run;
+      if (st === 0xff) { const type = buf[p++], l = vlq(); if (type === 0x03 && !name) name = dec.decode(buf.subarray(p, p + l)).trim(); p += l; }
+      else if (st === 0xf0 || st === 0xf7) { p += vlq(); }
+      else {
+        run = st;
+        const kind = st & 0xf0, d1 = buf[p], d2 = buf[p + 1];
+        p += kind === 0xc0 || kind === 0xd0 ? 1 : 2;
+        const key = `${st & 0x0f}:${d1}`;
+        if (kind === 0x90 && d2 > 0) (open.get(key) ?? open.set(key, []).get(key)!).push({ tick, vel: d2 });
+        else if (kind === 0x80 || kind === 0x90) {
+          const s = open.get(key)?.shift();
+          if (s) out.push({ track: name, pitch: d1, vel: s.vel, on: s.tick / tpq, dur: (tick - s.tick) / tpq });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** Battute (da 1) in cui le due versioni suonano diversamente: note, durate, attacchi, dinamica (a grandi linee) o strumento. */
+export function diffBars(a: MidiNote[], b: MidiNote[], barStarts: number[], endQ: number): number[] {
+  const bars = barStarts.length;
+  const sig = (notes: MidiNote[]) => {
+    const per: string[][] = Array.from({ length: bars }, () => []);
+    for (const n of notes) {
+      const i = Math.max(0, stepAt(barStarts, n.on));
+      if (i >= bars || n.on >= endQ + 1e-6) continue;
+      per[i].push(`${n.track}|${n.pitch}|${(n.on - barStarts[i]).toFixed(3)}|${n.dur.toFixed(2)}|${n.vel >> 4}`);
+    }
+    return per.map((x) => x.sort().join(';'));
+  };
+  const sa = sig(a), sb = sig(b);
+  const out: number[] = [];
+  for (let i = 0; i < bars; i++) if (sa[i] !== sb[i]) out.push(i + 1);
+  return out;
+}
+
+/** «3, 5–8, 12»: elenco compatto di battute. */
+export function barRanges(list: number[]): string {
+  const r: string[] = [];
+  for (let i = 0; i < list.length; i++) {
+    let j = i;
+    while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++;
+    r.push(j > i ? `${list[i]}–${list[j]}` : `${list[i]}`);
+    i = j;
+  }
+  return r.join(', ');
+}
