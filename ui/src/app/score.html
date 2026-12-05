@@ -68,6 +68,14 @@
     <div class="sbar">
       @if (parts().length) {
         <div class="parts" role="group" aria-label="Parti: clic per silenziare, Alt+clic o doppio clic per ascoltarla da sola">
+          <button type="button" class="chip all" [class.on]="allMuted()" [attr.aria-pressed]="allMuted()" (click)="toggleAll()"
+            [title]="allMuted() ? 'Rimetti in ascolto tutte le parti' : 'Silenzia tutte le parti, poi riattiva solo quelle che vuoi ascoltare'">
+            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z"/>
+              @if (allMuted()) { <path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6 6 0 0 1 0 9"/> } @else { <path d="M11 6l4 4M15 6l-4 4"/> }
+            </svg>
+            {{ allMuted() ? 'Attiva tutti' : 'Muta tutti' }}
+          </button>
           @for (p of parts(); track p.channel) {
             <button type="button" class="chip" [class.off]="isMuted(p.channel)" [attr.aria-pressed]="!isMuted(p.channel)" (click)="toggleMute(p.channel, $event)" (dblclick)="solo(p.channel)"
               [title]="(isMuted(p.channel) ? 'Silenziata' : 'In ascolto') + ' · canale ' + (p.channel + 1) + ' · Alt+clic: solo'">{{ p.name }}</button>

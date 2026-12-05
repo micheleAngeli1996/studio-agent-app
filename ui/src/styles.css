@@ -298,3 +298,6 @@ app-score { display: contents; }
 .denied pre { max-height: 180px; overflow: auto; margin: 6px 0 0; padding: 8px; background: var(--bg); border-radius: 6px; white-space: pre-wrap; }
 .denied .ok { color: var(--ok, #7bc47f); margin-left: 6px; }
 .denied .warn { margin-left: 6px; }
+/* Muta tutti / Attiva tutti: separato dalle parti, stile neutro; acceso (accento) quando tutto è muto */
+.sbar .chip.all { display: inline-flex; align-items: center; gap: 6px; border-color: var(--line2); background: var(--bg); color: var(--text2); text-decoration: none; margin-right: 6px; }
+.sbar .chip.all.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }

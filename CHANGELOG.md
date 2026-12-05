@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.6 — 2026-12-05
+
+### Nuovo
+- **Muta tutti / Attiva tutti** nella partitura (fase Orchestrazione), in testa alle parti. Con tutte le parti in ascolto il pulsante dice «Muta tutti»; appena una parte è muta dice «Attiva tutti». Per sentire un solo strumento: «Muta tutti», poi un clic sullo strumento; per tornare all'orchestra completa, «Attiva tutti». Vale per soundfont, porta MIDI e BBCSO.
+
 ## 0.6.5 — 2026-11-29
 
 ### Corretto

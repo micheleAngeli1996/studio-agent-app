@@ -405,13 +405,20 @@ export class ScoreView implements OnDestroy, OnInit {
   // ---------- parti ----------
   isMuted(ch: number) { return this.muted().includes(ch); }
   toggleMute(ch: number, ev?: MouseEvent) {
-    const all = this.parts().map((p) => p.channel);
+    const all = [...new Set(this.parts().map((p) => p.channel))];
     const soloed = !this.isMuted(ch) && this.muted().length === all.length - 1;
     if (ev?.altKey) this.muted.set(soloed ? [] : all.filter((c) => c !== ch));
     else this.muted.update((m) => (m.includes(ch) ? m.filter((c) => c !== ch) : [...m, ch]));
     this.player?.setMuted(this.muted(), this.mutedNames());
   }
   solo(ch: number) { this.toggleMute(ch, { altKey: true } as MouseEvent); }
+  /** Almeno una parte silenziata: il pulsante propone «Attiva tutti»; con tutte in ascolto propone «Muta tutti». */
+  allMuted = computed(() => this.parts().some((p) => this.muted().includes(p.channel)));
+  /** Muta tutti / Attiva tutti: per ascoltare un solo strumento, muta tutti e riattiva quello che ti serve. */
+  toggleAll() {
+    this.muted.set(this.allMuted() ? [] : [...new Set(this.parts().map((p) => p.channel))]);
+    this.player?.setMuted(this.muted(), this.mutedNames());
+  }
 
   // ---------- uscita ----------
   async refreshOutputs() {
