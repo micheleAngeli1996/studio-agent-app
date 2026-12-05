@@ -437,15 +437,21 @@ export class ScoreView implements OnDestroy, OnInit {
     return [quartersToSec(this.info, qa), Math.min(this.dur() || Infinity, quartersToSec(this.info, qb))];
   }
   toggleLoop() {
-    if (!this.loopOn()) {
-      // primo uso: dalla battuta in cui sei, per quattro battute (o quelle già scelte se la comprendono)
+    if (!this.loopOn() && !this.loopChosen) {
+      // finché non scegli le battute: dalla battuta in cui sei, per quattro battute (o quelle di prima se la comprendono)
       const m = Math.max(1, this.measure());
       if (m < this.loopA() || m > this.loopB()) { this.loopA.set(m); this.loopB.set(Math.min(this.measures() || m, m + 3)); }
     }
     this.loopOn.update((v) => !v);
     this.applyLoop();
+    // fermo e fuori dal tratto: il cursore va all'inizio del tratto, così «play» parte da lì
+    const r = this.loopOn() ? this.loopSecs() : null;
+    if (r && !this.playing() && (this.pos() < r[0] - 0.05 || this.pos() >= r[1])) void this.seek(r[0]);
   }
+  /** Battute del tratto scelte a mano: «ripeti» non le sposta più dove si trova il cursore. */
+  private loopChosen = false;
   setLoopBar(which: 'a' | 'b', v: number) {
+    this.loopChosen = true;
     const n = Math.max(1, Math.min(this.measures() || 1, Math.round(+v || 1)));
     (which === 'a' ? this.loopA : this.loopB).set(n);
     if (this.loopA() > this.loopB()) (which === 'a' ? this.loopB : this.loopA).set(n);

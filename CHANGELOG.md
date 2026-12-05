@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.8 — 2026-12-05
+
+### Corretto
+- **Ripeti**: se scegli prima le battute del tratto e poi accendi «ripeti», il tratto resta quello scelto (prima veniva spostato dove si trovava il cursore) e, a riproduzione ferma, il cursore va all'inizio del tratto, così «play» parte da lì.
+- **Percussioni BBCSO**: con BBCSO Pro/Core le percussioni sono le articolazioni del patch «Percussion: Untuned Percussion»; ogni porta (rullante, piatti, cassa, piatti a due) riceve all'inizio il key switch del suo strumento (`tools/bbcso.py`, guida in `docs/bbcso-cubase.md`).
+
 ## 0.6.7 — 2026-12-05
 
 ### Nuovo
