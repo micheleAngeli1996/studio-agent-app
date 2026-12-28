@@ -499,6 +499,21 @@ ipcMain.handle('agent:ask', async (e, req) => {
   running.set(id, handle);
   return id;
 });
+// Login di Claude Code scaduto: apre un terminale con «claude auth login» (l'accesso si completa nel browser).
+ipcMain.handle('claude:login', () => {
+  const cmd = config().claudeCommand || 'claude';
+  try {
+    if (process.platform === 'win32') {
+      const line = /\s/.test(cmd) ? `""${cmd}" auth login"` : `${cmd} auth login`;   // percorso con spazi: regola delle virgolette di cmd /k
+      spawn('cmd.exe', ['/c', 'start', '"Accesso a Claude"', 'cmd.exe', '/k', line], { cwd: ROOT || undefined, detached: true, stdio: 'ignore', windowsVerbatimArguments: true, env: childEnv() }).unref();
+    } else if (process.platform === 'darwin') {
+      spawn('osascript', ['-e', `tell application "Terminal" to do script "${cmd} auth login"`, '-e', 'tell application "Terminal" to activate'], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      spawn('x-terminal-emulator', ['-e', `${cmd} auth login`], { detached: true, stdio: 'ignore', env: childEnv() }).unref();
+    }
+    return { ok: true };
+  } catch (e) { return { ok: false, message: String(e.message || e) }; }
+});
 ipcMain.handle('agent:cancel', (_e, id) => { const h = running.get(id); if (h) h.cancel(); });
 
 if (!app.requestSingleInstanceLock()) {

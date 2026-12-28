@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.9 — 2026-12-28
+
+### Nuovo
+- **Accesso a Claude scaduto**: quando Claude Code risponde che il login è scaduto («Failed to authenticate…»), sotto il messaggio compare **«Accedi di nuovo a Claude»**: apre un terminale con `claude auth login` (l'accesso si completa nel browser). Poi **«Ho fatto l'accesso: riprova»** rimanda la stessa richiesta. In questo caso l'app non tenta più di ripartire con una nuova conversazione.
+
 ## 0.6.8 — 2026-12-05
 
 ### Corretto

@@ -166,3 +166,12 @@ test('confronto tra versioni: battute diverse', () => {
   const notes = midiNotes(tinyMidi());
   assert.deepEqual(notes.map((x) => [x.track, x.pitch, x.on, x.dur]), [['Flute', 69, 0, 1], ['Flute', 72, 1, 1]]);
 });
+
+// @ts-ignore modulo CommonJS di Electron
+import { isAuthError } from '../electron/auth-error.js';
+test('login di Claude Code scaduto riconosciuto', () => {
+  assert.ok(isAuthError('Failed to authenticate: this login reached its time limit and cannot be renewed. Run claude auth login to sign in again'));
+  assert.ok(isAuthError('Invalid API key · Please run /login'));
+  assert.ok(!isAuthError('Rate limit reached'));
+  assert.ok(!isAuthError(''));
+});

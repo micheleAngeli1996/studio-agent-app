@@ -367,6 +367,15 @@
                     }
                   </div>
                 }
+                @if (msg.login) {
+                  <div class="denied">
+                    <p class="small"><strong>L'accesso di Claude Code è scaduto.</strong> Apri il terminale con il pulsante, completa l'accesso nel browser che si apre e poi rifai la richiesta.</p>
+                    <div class="acts">
+                      <button class="btn primary" type="button" (click)="claudeLogin(msg)">{{ msg.login.opened ? 'Riapri il terminale' : 'Accedi di nuovo a Claude' }}</button>
+                      @if (msg.login.opened) { <button class="btn" type="button" (click)="retryAfterLogin(msg)" [disabled]="!!busyId()">Ho fatto l'accesso: riprova</button> }
+                    </div>
+                  </div>
+                }
                 @if (msg.status === 'done' && song()) {
                   <div class="acts">
                     <button class="btn" (click)="saveDecision(msg)" [disabled]="msg.saved">{{ msg.saved ? 'Salvata nelle decisioni' : 'Salva nelle decisioni' }}</button>

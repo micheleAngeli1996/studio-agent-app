@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('studio', {
   limits: () => ipcRenderer.invoke('usage:limits'),
   openPath: (p) => ipcRenderer.invoke('open:path', p),
   ask: (req) => ipcRenderer.invoke('agent:ask', req),
+  claudeLogin: () => ipcRenderer.invoke('claude:login'),
   cancel: (id) => ipcRenderer.invoke('agent:cancel', id),
   detachScore: (song) => ipcRenderer.invoke('score:detach', song),
   dockScore: () => ipcRenderer.invoke('score:dock'),

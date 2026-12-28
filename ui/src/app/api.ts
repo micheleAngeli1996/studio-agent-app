@@ -18,8 +18,8 @@ export type AgentEvent =
   | { type: 'limits'; fiveHour: LimitWindow | null; sevenDay: LimitWindow | null }
   | { type: 'tool'; name: string; summary: string }
   | { type: 'done'; ok: boolean; result: string; sessionId: string; durationMs: number; turns: number; costUsd: number | null;
-      usage: { input: number; output: number; cacheRead: number }; message: string; denied?: string[] }
-  | { type: 'error'; message: string };
+      usage: { input: number; output: number; cacheRead: number }; message: string; denied?: string[]; auth?: boolean }
+  | { type: 'error'; message: string; auth?: boolean };
 export interface LimitWindow { utilization: number; resetsAt: number; status: string; }
 export interface Limits { fiveHour: LimitWindow | null; sevenDay: LimitWindow | null; at?: string; }
 export interface AskRequest { agent: string; prompt: string; resume?: string; song?: string; phase?: string; label?: string; }
@@ -80,6 +80,8 @@ export interface StudioApi {
   limits(): Promise<Limits | null>;
   openPath(p: string): Promise<string>;
   ask(req: AskRequest): Promise<string>;
+  /** Apre un terminale con «claude auth login» (login di Claude Code scaduto). */
+  claudeLogin(): Promise<{ ok: boolean; message?: string }>;
   cancel(id: string): Promise<void>;
   onAgentEvent(cb: (id: string, ev: AgentEvent) => void): () => void;
 }
@@ -155,6 +157,7 @@ function demoApi(): StudioApi {
     usage: async () => structuredClone(log),
     limits: async () => ({ fiveHour: { utilization: 0.04, resetsAt: Date.now() / 1000 + 9000, status: 'allowed' }, sevenDay: { utilization: 0.44, resetsAt: Date.now() / 1000 + 300000, status: 'allowed' } }),
     openPath: async () => '',
+    claudeLogin: async () => ({ ok: true }),
     ask: async (req) => {
       const id = 'demo-' + Date.now();
       setTimeout(() => listener(id, { type: 'start', sessionId: 'demo' }), 150);

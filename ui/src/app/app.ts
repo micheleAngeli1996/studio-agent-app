@@ -25,7 +25,9 @@ const render = (text: string) => linkChordLines(linkCitations(mdToHtml(text)), i
 interface Phase { id: string; label: string; agent: string; hint: string; }
 interface Msg { role: 'user' | 'agent'; agent: string; text: string; html: string; tools: string[]; status: 'running' | 'done' | 'error'; usage?: { input: number; output: number }; durationMs?: number; saved?: boolean;
   /** comandi che l'agente non ha potuto eseguire (permessi) ed esito quando li esegue l'app */
-  denied?: { command: string; state: 'todo' | 'running' | 'ok' | 'error'; out?: string }[]; }
+  denied?: { command: string; state: 'todo' | 'running' | 'ok' | 'error'; out?: string }[];
+  /** login di Claude Code scaduto: la richiesta da rifare dopo l'accesso */
+  login?: { text: string; label: string; opened?: boolean }; }
 interface Conv { sessionId?: string; msgs: Msg[]; }
 
 const PHASES: Phase[] = [
@@ -122,6 +124,7 @@ export class App {
   private pendingSong = '';
   private lastReq: any = null;
   private retried = false;
+  private lastAsk = { text: '', label: '' };
   private runningKey = '';
 
   async load() {
@@ -228,10 +231,20 @@ export class App {
     this.activity.set('Avvio di Claude Code…');
     this.runningKey = key;
     this.lastReq = { agent, prompt: context + body, resume: prev.sessionId, song: s?.name, phase: this.phaseId(), label: label ?? body };
+    this.lastAsk = { text: body, label: label ?? body };
     this.retried = false;
     const id = await api.ask(this.lastReq);
     this.busyId.set(id);
   }
+
+  /** Login di Claude Code scaduto: apre il terminale con «claude auth login»; poi si può rifare la richiesta. */
+  async claudeLogin(msg: Msg) {
+    const r = await api.claudeLogin();
+    if (!r.ok) { this.notice.set(`Non riesco ad aprire il terminale: ${r.message ?? ''}. Aprilo tu e scrivi «claude auth login».`); return; }
+    const key = this.convKey(), c = this.convs()[key];
+    if (c) this.setConv(key, { ...c, msgs: c.msgs.map((m) => (m === msg ? { ...m, login: { ...m.login!, opened: true } } : m)) });
+  }
+  retryAfterLogin(msg: Msg) { if (msg.login) void this.send(msg.login.text, msg.login.label); }
 
   cancel() { const id = this.busyId(); if (id) api.cancel(id); }
 
@@ -256,7 +269,7 @@ export class App {
       case 'limits': this.limits.set({ fiveHour: ev.fiveHour, sevenDay: ev.sevenDay }); break;
       case 'text': this.updateLast((m) => { const text = m.text ? m.text + '\n\n' + ev.text : ev.text; return { ...m, text, html: render(text) }; }); break;
       case 'done':
-        if (!ev.ok && this.lastReq?.resume && !this.retried) {
+        if (!ev.ok && !ev.auth && this.lastReq?.resume && !this.retried) {
           // la conversazione precedente non si riesce a riprendere: riparte da capo, una volta sola
           this.retried = true;
           this.updateLast((m) => ({ ...m, text: '', html: '', tools: [] }), '');
@@ -267,12 +280,12 @@ export class App {
         this.updateLast((m) => {
           const text = m.text || ev.result || ev.message || '(nessuna risposta)';
           const denied = (ev.denied ?? []).map((command: string) => ({ command, state: 'todo' as const }));
-          return { ...m, text, html: render(text), status: ev.ok ? 'done' : 'error', usage: { input: ev.usage.input, output: ev.usage.output }, durationMs: ev.durationMs, ...(denied.length ? { denied } : {}) };
+          return { ...m, text, html: render(text), status: ev.ok ? 'done' : 'error', usage: { input: ev.usage.input, output: ev.usage.output }, durationMs: ev.durationMs, ...(denied.length ? { denied } : {}), ...(ev.auth ? { login: { ...this.lastAsk } } : {}) };
         }, ev.sessionId);
         this.finish(true);
         break;
       case 'error':
-        this.updateLast((m) => ({ ...m, status: 'error', text: (m.text ? m.text + '\n\n' : '') + ev.message, html: mdToHtml((m.text ? m.text + '\n\n' : '') + ev.message) }));
+        this.updateLast((m) => ({ ...m, status: 'error', text: (m.text ? m.text + '\n\n' : '') + ev.message, html: mdToHtml((m.text ? m.text + '\n\n' : '') + ev.message), ...(ev.auth ? { login: { ...this.lastAsk } } : {}) }));
         this.finish(false);
         break;
     }

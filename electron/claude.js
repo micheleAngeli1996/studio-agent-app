@@ -9,6 +9,8 @@ const ALLOWED = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'WebFetch', 'WebSearch
   'Bash(python -X utf8 tools*)', 'Bash(python3 -X utf8 tools*)', 'Bash(py -X utf8 tools*)',
   'Bash(cd *)', 'Bash(head *)', 'Bash(tail *)', 'Bash(ls *)'];
 
+const { isAuthError } = require('./auth-error');
+
 function quote(a) { return /[\s()*"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a; }
 
 function toolSummary(name, input = {}) {
@@ -79,17 +81,21 @@ function ask({ agent, prompt, resume }, { cwd, command = 'claude', env }, onEven
           output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0,
         },
         message: m.is_error ? (m.result || m.subtype || 'Errore') : '',
+        auth: !!m.is_error && isAuthError(m.result),
         // comandi che Claude Code non ha eseguito perché servivano permessi: l'app può eseguirli lei (tools/*.py)
         denied: (m.permission_denials || []).filter((d) => d.tool_name === 'Bash' && d.tool_input && d.tool_input.command)
           .map((d) => String(d.tool_input.command)),
       });
     }
   });
-  child.on('close', (code) => finish({ type: 'error', message: (stderr.trim().split('\n').slice(-3).join(' ') || `Claude Code si è chiuso (codice ${code}) senza una risposta.`) }));
+  child.on('close', (code) => {
+    const message = stderr.trim().split('\n').slice(-3).join(' ') || `Claude Code si è chiuso (codice ${code}) senza una risposta.`;
+    finish({ type: 'error', message, auth: isAuthError(stderr) });
+  });
   child.stdin.on('error', () => {});
   child.stdin.write(prompt);
   child.stdin.end();
   return { cancel() { if (!done) { done = true; try { child.kill(); } catch {} onEvent({ type: 'error', message: 'Richiesta interrotta.' }); } } };
 }
 
-module.exports = { ask, toolSummary };
+module.exports = { ask, toolSummary, isAuthError };
